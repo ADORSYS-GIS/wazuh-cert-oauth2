@@ -63,6 +63,18 @@ function ConfigureEnrollment {
         # Check and add/update elements
         $enrollmentNode = $config.ossec_config.client.enrollment
 
+        # Ensure <agent_name> exists. The Wazuh MSI creates the enrollment
+        # block (with <groups>) without it, and the client needs the element
+        # to write the OAuth2-derived agent name; otherwise the agent enrols
+        # with its hostname.
+        $agentNameNode = $enrollmentNode.SelectSingleNode("agent_name")
+        if (-not $agentNameNode) {
+            $agentNameNode = $config.CreateElement("agent_name")
+            $agentNameNode.InnerText = ""
+            [void]$enrollmentNode.AppendChild($agentNameNode)
+            InfoMessage "Added missing agent_name element"
+        }
+
         # Update or add certificate path
         $certPathNode = $enrollmentNode.SelectSingleNode("agent_certificate_path")
         if ($certPathNode) {
