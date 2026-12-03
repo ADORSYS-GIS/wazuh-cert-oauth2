@@ -7,7 +7,7 @@
 | Field | Value |
 | :--- | :--- |
 | **Document ID** | ADR-0011 |
-| **Status** | `Accepted` |
+| **Status** | `Proposed` |
 | **Date** | 2026-12-03 |
 | **Deciders** | Wazuh maintainers |
 | **Governs** | `scripts/windows/install.ps1`, `scripts/linux/install.sh`, `scripts/macos/install.sh` |

@@ -73,6 +73,9 @@ function ConfigureEnrollment {
             $agentNameNode.InnerText = ""
             [void]$enrollmentNode.AppendChild($agentNameNode)
             InfoMessage "Added missing agent_name element"
+        } elseif ($agentNameNode.IsEmpty) {
+            $agentNameNode.IsEmpty = $false
+            InfoMessage "Expanded self-closing agent_name element"
         }
 
         # Update or add certificate path

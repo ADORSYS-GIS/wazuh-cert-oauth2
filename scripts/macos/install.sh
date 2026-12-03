@@ -81,8 +81,8 @@ check_enrollment() {
     # Ensure <agent_name> exists so the client can write the OAuth2-derived
     # name and the certificate paths below have an anchor. The Wazuh MSI and
     # upstream register_configure_agent.sh can create the block without it.
-    if ! maybe_sudo grep -q "<agent_name>" "$OSSEC_CONF_PATH"; then
-        sed_inplace -i '/<enrollment>/ a\
+    if ! maybe_sudo grep -qE '^[[:space:]]*<agent_name>.*</agent_name>' "$OSSEC_CONF_PATH"; then
+        sed_inplace '/^[[:space:]]*<enrollment>/ a\
         <agent_name></agent_name>' "$OSSEC_CONF_PATH" || {
             error_message "Error occurred during the addition of the agent_name element."
             exit 1
