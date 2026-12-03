@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[44f83d9](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/44f83d981f3e451c3ffa5f8d7362a0dbdac8ce2a)
+[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[b826635](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/b826635167cd804e801b4042283c13dc63040600)
 
 ### Bug Fixes
 
@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - Resolve SonarQube findings ([`5eaaf9b`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/5eaaf9b9262b76e59979369fcf2ad8565c08595c))
 - Harden Windows key ACLs and stabilize tests ([`591da16`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/591da1678540e14ffc8a9a3746fa06693e7c308f))
 - Ensure <agent_name> anchor in existing enrollment block ([`44f83d9`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/44f83d981f3e451c3ffa5f8d7362a0dbdac8ce2a)), Refs #437
+- Ensure <agent_name> anchor in existing enrollment block ([`b826635`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/b826635167cd804e801b4042283c13dc63040600)), Refs #437
 
 ### Documentation
 
@@ -73,6 +74,7 @@ All notable changes to this project will be documented in this file.
 - Update CHANGELOG.md and checksums [skip ci] ([`a619318`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/a6193189b6c0b0848b3fa6a61fb860c21565886f))
 - Update CHANGELOG.md and checksums [skip ci] ([`1138836`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/1138836a782368abe581ccb22b77f6fa2f31161b))
 - Update CHANGELOG.md and checksums [skip ci] ([`dc3c1a0`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/dc3c1a0a1a0a117d2e3cd648430b025e4150c04b))
+- Update CHANGELOG.md and checksums [skip ci] ([`ecb25b5`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/ecb25b583d2abf42ba070d999dcdc08b87a0cc90))
 
 ### Features
 
