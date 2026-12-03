@@ -10,7 +10,7 @@
 | **Status** | `Accepted` |
 | **Date** | 2026-12-03 |
 | **Deciders** | Wazuh maintainers |
-| **Governs** | `scripts/windows/install.ps1`, `scripts/linux/install.sh` |
+| **Governs** | `scripts/windows/install.ps1`, `scripts/linux/install.sh`, `scripts/macos/install.sh` |
 | **Amends** | N/A |
 | **Amended by** | N/A |
 | **Supersedes** | N/A |
@@ -32,7 +32,7 @@ The deciding forces are:
 
 ## Decision
 
-We will make the cert-oauth2 installer ensure an empty `<agent_name>` element exists in the enrollment block before it writes the certificate and key paths. On Windows, `ConfigureEnrollment` in `scripts/windows/install.ps1` adds `<agent_name></agent_name>` in the existing-enrollment branch when the element is missing. The client fills the element with the OAuth2-derived name during enrolment.
+We will make the cert-oauth2 installer ensure an empty `<agent_name>` element exists in the enrollment block before it writes the certificate and key paths. On Windows, `ConfigureEnrollment` in `scripts/windows/install.ps1` adds `<agent_name></agent_name>` in the existing-enrollment branch when the element is missing; the Linux and macOS installers do the same in `check_enrollment`. The client fills the element with the OAuth2-derived name during enrolment.
 
 A companion change in `wazuh-agent/scripts/windows/install.ps1` adds the same anchor immediately after the MSI creates the block, mirroring `configure_enrollment_group` on Linux/macOS. The cert-oauth2 change is the platform-agnostic guarantee; the `wazuh-agent` change keeps the anchor present for the pinned installer version.
 
@@ -73,6 +73,7 @@ A companion change in `wazuh-agent/scripts/windows/install.ps1` adds the same an
 
 - [x] The Windows installer adds `<agent_name>` to an existing enrollment block when missing.
 - [x] The Linux installer adds `<agent_name>` to an existing enrollment block when missing.
+- [x] The macOS installer adds `<agent_name>` to an existing enrollment block when missing.
 - [x] `checksums.sha256` is regenerated for the changed scripts.
 - [ ] A new cert-oauth2 release is cut and `WOPS_VERSION` is bumped in `wazuh-agent` so the pinned installer picks up the fix.
 
