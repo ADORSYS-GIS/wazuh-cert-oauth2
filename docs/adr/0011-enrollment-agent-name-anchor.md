@@ -72,7 +72,8 @@ A companion change in `wazuh-agent/scripts/windows/install.ps1` adds the same an
 ### Done when
 
 - [x] The Windows installer adds `<agent_name>` to an existing enrollment block when missing.
-- [x] `checksums.sha256` is regenerated for the changed script.
+- [x] The Linux installer adds `<agent_name>` to an existing enrollment block when missing.
+- [x] `checksums.sha256` is regenerated for the changed scripts.
 - [ ] A new cert-oauth2 release is cut and `WOPS_VERSION` is bumped in `wazuh-agent` so the pinned installer picks up the fix.
 
 ### Revisit when
@@ -88,5 +89,5 @@ Revert the installer change; agents then fall back to the previous behaviour (ho
 | Kind | Tracking | Status | What it covers |
 | :--- | :--- | :--- | :--- |
 | Issue | [ADORSYS-GIS/wazuh-cert-oauth2#437](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/issues/437) | Open | Reports the Windows hostname-enrolment regression |
-| PR | TBD | Open | Adds the anchor and this ADR |
+| PR | [ADORSYS-GIS/wazuh-cert-oauth2#438](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/pull/438) | Open | Adds the anchor and this ADR |
 | Commit | TBD | TBD | Merge commit for the PR |
