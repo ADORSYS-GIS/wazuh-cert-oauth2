@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[453f380](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/453f3802f07dffd5868ad7c6249d26fa57b3c475)
+[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[bb33df6](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/bb33df6154c4b371af309930f04345eb730af0c6)
 
 ### Bug Fixes
 
@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 - Ensure <agent_name> anchor in existing enrollment block ([`44f83d9`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/44f83d981f3e451c3ffa5f8d7362a0dbdac8ce2a)), Refs #437
 - Ensure <agent_name> anchor in existing enrollment block ([`b826635`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/b826635167cd804e801b4042283c13dc63040600)), Refs #437
 - Ensure <agent_name> anchor in existing enrollment block ([`453f380`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/453f3802f07dffd5868ad7c6249d26fa57b3c475)), Refs #437
+- Address PR #438 review comments ([`bb33df6`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/bb33df6154c4b371af309930f04345eb730af0c6)), Refs #437
 
 ### Documentation
 
@@ -77,6 +78,7 @@ All notable changes to this project will be documented in this file.
 - Update CHANGELOG.md and checksums [skip ci] ([`dc3c1a0`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/dc3c1a0a1a0a117d2e3cd648430b025e4150c04b))
 - Update CHANGELOG.md and checksums [skip ci] ([`ecb25b5`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/ecb25b583d2abf42ba070d999dcdc08b87a0cc90))
 - Update CHANGELOG.md and checksums [skip ci] ([`42a5ff1`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/42a5ff15673cb2c5e3dad2632570cae0f5747a91))
+- Update CHANGELOG.md and checksums [skip ci] ([`d6db669`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/d6db6699c919c138558f3c1723063c05087aa405))
 
 ### Features
 
