@@ -4,7 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[bb33df6](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/bb33df6154c4b371af309930f04345eb730af0c6)
+[e071d59](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/e071d59242f15a2c156273a19f68b76d4fe0d528)...[f0ae0cf](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635)
+
+### Miscellaneous Tasks
+
+- Default WOPS_VERSION to 0.5.1 ([`f0ae0cf`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635))
+
+## 0.5.1 - 2026-12-03
+
+[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[e071d59](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/e071d59242f15a2c156273a19f68b76d4fe0d528)
 
 ### Bug Fixes
 
@@ -79,6 +87,7 @@ All notable changes to this project will be documented in this file.
 - Update CHANGELOG.md and checksums [skip ci] ([`ecb25b5`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/ecb25b583d2abf42ba070d999dcdc08b87a0cc90))
 - Update CHANGELOG.md and checksums [skip ci] ([`42a5ff1`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/42a5ff15673cb2c5e3dad2632570cae0f5747a91))
 - Update CHANGELOG.md and checksums [skip ci] ([`d6db669`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/d6db6699c919c138558f3c1723063c05087aa405))
+- Update CHANGELOG.md and checksums [skip ci] ([`3229eba`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/3229eba24411119cfeb0c4a5f84350c39a4c1028))
 
 ### Features
 
