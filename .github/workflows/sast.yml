@@ -112,6 +112,8 @@ jobs:
       checks: write
 
   secret-scan:
+    # Dependabot PRs get read-only secrets, so NOTIFY_WEBHOOK_URL is empty.
+    if: github.actor != 'dependabot[bot]'
     name: Secret Scan (Gitleaks)
     # Shared secret scanning workflow from adorsys-ci-cd-templates. Scans the
     # current working tree (history: false) so it does not fail on the test

@@ -75,4 +75,12 @@ ignore = [
     # this change. The advisory is a maintenance notice, not a known
     # vulnerability, so it is accepted here for now.
     "RUSTSEC-2026-0543",
+    # https://rustsec.org/advisories/RUSTSEC-2026-0620
+    # curve25519-dalek 4.1.3 is only affected when the AVX-512 backend is
+    # selected, which requires nightly Rust plus avx512ifma/avx512vl target
+    # features. This project builds on stable Rust 1.85 with no such target
+    # features; the patched 5.1.0 line is a semver-incompatible upgrade that
+    # would require an upstream p256/jsonwebtoken migration. Accepted until
+    # that migration can be planned.
+    "RUSTSEC-2026-0620",
 ]
