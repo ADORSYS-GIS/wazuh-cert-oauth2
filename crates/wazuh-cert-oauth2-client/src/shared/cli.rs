@@ -1,4 +1,4 @@
-use crate::shared::path::{default_cert_path, default_key_path, default_server_ca_cert_path};
+use crate::shared::path::{default_enrollment_token_path, default_path_to_ossec_conf};
 use clap::ArgAction;
 use clap::Parser;
 
@@ -32,21 +32,22 @@ pub enum Opt {
             env,
             long,
             short = 'e',
-            default_value = "https://cert.wazuh.adorsys.team/api/register-agent"
+            default_value = "https://cert.wazuh.adorsys.team/api/enrollment-token"
         )]
         endpoint: String,
 
         #[arg(env, long, default_value_t = false, action = ArgAction::Set)]
         is_service_account: bool,
 
-        #[arg(env, long, default_value_t = default_server_ca_cert_path(), short = 'r')]
-        ca_cert_path: String,
+        #[arg(env, long, default_value_t = default_enrollment_token_path())]
+        enrollment_token_path: String,
 
-        #[arg(env, long, default_value_t = default_cert_path(), short = 'c')]
-        cert_path: String,
+        #[arg(env, long, default_value_t = default_path_to_ossec_conf())]
+        ossec_conf_path: String,
 
-        #[arg(env, long, default_value_t = default_key_path(), short = 'k')]
-        key_path: String,
+        /// Comma-separated agent groups written into `<enrollment><groups>`.
+        #[arg(env, long, default_value = "")]
+        agent_groups: String,
 
         #[arg(env, long, default_value_t = true, action = ArgAction::Set, default_missing_value = "true", num_args = 0..=1)]
         agent_control: bool,
@@ -61,7 +62,7 @@ pub enum Opt {
 #[cfg(test)]
 mod tests {
     use super::Opt;
-    use crate::shared::path::{default_cert_path, default_key_path, default_server_ca_cert_path};
+    use crate::shared::path::{default_enrollment_token_path, default_path_to_ossec_conf};
     use clap::Parser;
 
     #[test]
@@ -73,11 +74,11 @@ mod tests {
                 audience,
                 client_id,
                 endpoint,
-                cert_path,
-                ca_cert_path,
-                key_path,
+                enrollment_token_path,
+                ossec_conf_path,
+                agent_groups,
                 agent_control,
-                overwrite, // ignore
+                overwrite,
                 ..
             } => {
                 assert_eq!(issuer, "https://login.wazuh.adorsys.team/realms/adorsys");
@@ -85,11 +86,11 @@ mod tests {
                 assert_eq!(client_id, "adorsys-machine-client");
                 assert_eq!(
                     endpoint,
-                    "https://cert.wazuh.adorsys.team/api/register-agent"
+                    "https://cert.wazuh.adorsys.team/api/enrollment-token"
                 );
-                assert_eq!(cert_path, default_cert_path());
-                assert_eq!(ca_cert_path, default_server_ca_cert_path());
-                assert_eq!(key_path, default_key_path());
+                assert_eq!(enrollment_token_path, default_enrollment_token_path());
+                assert_eq!(ossec_conf_path, default_path_to_ossec_conf());
+                assert_eq!(agent_groups, "");
                 assert!(agent_control);
                 assert!(!overwrite);
             }
@@ -117,6 +118,32 @@ mod tests {
         let parsed = Opt::parse_from(["client", "o-auth2", "--overwrite=false"]);
         match parsed {
             Opt::OAuth2 { overwrite, .. } => assert!(!overwrite),
+        }
+    }
+
+    #[test]
+    fn oauth2_cli_accepts_agent_groups_and_paths() {
+        let parsed = Opt::parse_from([
+            "client",
+            "o-auth2",
+            "--agent-groups",
+            "default,web",
+            "--enrollment-token-path",
+            "/tmp/token",
+            "--ossec-conf-path",
+            "/tmp/ossec.conf",
+        ]);
+        match parsed {
+            Opt::OAuth2 {
+                agent_groups,
+                enrollment_token_path,
+                ossec_conf_path,
+                ..
+            } => {
+                assert_eq!(agent_groups, "default,web");
+                assert_eq!(enrollment_token_path, "/tmp/token");
+                assert_eq!(ossec_conf_path, "/tmp/ossec.conf");
+            }
         }
     }
 }

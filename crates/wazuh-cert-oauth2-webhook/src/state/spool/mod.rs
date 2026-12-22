@@ -38,6 +38,9 @@ pub struct EvictRequest {
     /// Set on first processing; the spool processor skips the item until due.
     #[serde(default)]
     pub delete_after_unix: Option<u64>,
+    /// Enrollment token IDs to revoke in the manager alongside agent eviction.
+    #[serde(default)]
+    pub token_ids: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -384,6 +387,7 @@ mod tests {
             triggered_at_unix: 1234567890,
             agent_id: None,
             delete_after_unix: None,
+            token_ids: Vec::new(),
         };
 
         queue_evict(&state, req.clone())
@@ -436,6 +440,7 @@ mod tests {
             triggered_at_unix: now - 25 * 60 * 60, // 25h ago — past 24h TTL
             agent_id: None,
             delete_after_unix: None,
+            token_ids: Vec::new(),
         };
         queue_evict(&state, req)
             .await
@@ -507,6 +512,7 @@ mod tests {
             triggered_at_unix: now - 90, // 90s ago — past 60s TTL
             agent_id: None,
             delete_after_unix: None,
+            token_ids: Vec::new(),
         };
         queue_evict(&state, req)
             .await

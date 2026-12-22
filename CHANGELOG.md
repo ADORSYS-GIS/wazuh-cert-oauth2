@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 [e071d59](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/e071d59242f15a2c156273a19f68b76d4fe0d528)...[f0ae0cf](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635)
 
+### Features
+
+- Add Wazuh 5.x enrollment-token issuance (`POST /api/enrollment-token`), token-aware ledger entries/migration, webhook token revocation + agent eviction, and client token enrollment flow
+- Replace hardcoded `wazuh_admin` multi-agent bypass with configurable `WAZUH_MULTI_AGENT_ROLES`
+
 ### Miscellaneous Tasks
 
 - Default WOPS_VERSION to 0.5.1 ([`f0ae0cf`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635))

@@ -68,4 +68,62 @@ pub struct ServeOpt {
     /// Bearer token used to authenticate eviction requests to the webhook.
     #[arg(long, env = "WEBHOOK_BEARER_TOKEN")]
     pub webhook_bearer_token: Option<String>,
+
+    /// Base URL of the Wazuh Manager API used to mint/revoke enrollment tokens.
+    #[arg(long, env = "WAZUH_MANAGER_URL")]
+    pub wazuh_manager_url: Option<String>,
+
+    #[arg(long, env = "WAZUH_API_USER")]
+    pub wazuh_api_user: Option<String>,
+
+    #[arg(long, env = "WAZUH_API_PASSWORD")]
+    pub wazuh_api_password: Option<String>,
+
+    #[arg(long, env = "WAZUH_API_TOKEN")]
+    pub wazuh_api_token: Option<String>,
+
+    /// Verify the Wazuh Manager API TLS certificate. Set to false only for
+    /// testing or self-signed managers without a configured CA bundle.
+    #[arg(long, env = "WAZUH_API_TLS_VERIFY", default_value_t = true)]
+    pub wazuh_api_tls_verify: bool,
+
+    /// Path to a PEM CA bundle used to verify the Wazuh Manager API certificate.
+    #[arg(long, env = "WAZUH_API_CA_BUNDLE")]
+    pub wazuh_api_ca_bundle: Option<String>,
+
+    /// Enrollment address written into minted tokens. Must match a SAN in the
+    /// manager's enrollment listener certificate. Defaults to the host part of
+    /// `WAZUH_MANAGER_URL` when unset.
+    #[arg(long, env = "WAZUH_ENROLLMENT_ADDRESS")]
+    pub wazuh_enrollment_address: Option<String>,
+
+    /// Enrollment port written into minted tokens (manager default when unset).
+    #[arg(long, env = "WAZUH_ENROLLMENT_PORT")]
+    pub wazuh_enrollment_port: Option<u16>,
+
+    /// Enrollment URL prefix written into minted tokens (manager default when unset).
+    #[arg(long, env = "WAZUH_ENROLLMENT_PREFIX")]
+    pub wazuh_enrollment_prefix: Option<String>,
+
+    /// Enrollment token lifetime in seconds (default 10 minutes).
+    #[arg(long, env = "WAZUH_ENROLLMENT_TOKEN_TTL_SECS", default_value_t = 600)]
+    pub wazuh_enrollment_token_ttl_secs: u64,
+
+    /// Maximum enrollments allowed per token (1 for service-account tokens).
+    #[arg(long, env = "WAZUH_ENROLLMENT_TOKEN_MAX_USES", default_value_t = 1)]
+    pub wazuh_enrollment_token_max_uses: u64,
+
+    /// Embed the manager CA certificate in the token instead of pinning it.
+    /// Keep false to avoid bloating the manager's bounded token store.
+    #[arg(long, env = "WAZUH_ENROLLMENT_EMBED_CA", default_value_t = false)]
+    pub wazuh_enrollment_embed_ca: bool,
+
+    /// Comma-separated OAuth realm roles allowed to keep multiple active
+    /// agents/enrollments without the single-agent overwrite policy.
+    #[arg(
+        long,
+        env = "WAZUH_MULTI_AGENT_ROLES",
+        default_value = "wazuh_admin,wazuh_multi_agent"
+    )]
+    pub wazuh_multi_agent_roles: String,
 }

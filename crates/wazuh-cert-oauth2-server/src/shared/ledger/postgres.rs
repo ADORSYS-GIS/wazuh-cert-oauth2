@@ -43,6 +43,11 @@ fn map_row(row: &sqlx::postgres::PgRow) -> LedgerEntry {
         issuer: row.get("issuer"),
         realm: row.get("realm"),
         wazuh_agent_name: row.get("wazuh_agent_name"),
+        entry_type: row.get("entry_type"),
+        token_id: row.get("token_id"),
+        token_expires_at_unix: row
+            .get::<Option<i64>, _>("token_expires_at_unix")
+            .map(|v| v as u64),
     }
 }
 
@@ -63,8 +68,8 @@ impl LedgerStore for PostgresLedgerStore {
         let mut tx = self.pool.begin().await?;
 
         sqlx::query(
-            "INSERT INTO ledger_event (event_type, subject, serial_hex, issued_at_unix, not_after_unix, issuer, realm, wazuh_agent_name)
-             VALUES ('ISSUED', $1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, issued_at_unix, not_after_unix, issuer, realm, wazuh_agent_name)
+             VALUES ('ISSUED', 'cert', $1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&subject)
         .bind(&serial)
@@ -78,9 +83,10 @@ impl LedgerStore for PostgresLedgerStore {
         ?;
 
         sqlx::query(
-            "INSERT INTO ledger_entry (serial_hex, subject, issued_at_unix, not_after_unix, revoked, issuer, realm, wazuh_agent_name)
-             VALUES ($1, $2, $3, $4, FALSE, $5, $6, $7)
+            "INSERT INTO ledger_entry (entry_type, serial_hex, subject, issued_at_unix, not_after_unix, revoked, issuer, realm, wazuh_agent_name)
+             VALUES ('cert', $1, $2, $3, $4, FALSE, $5, $6, $7)
              ON CONFLICT (serial_hex) DO UPDATE SET
+               entry_type = 'cert',
                subject = EXCLUDED.subject,
                issued_at_unix = EXCLUDED.issued_at_unix,
                not_after_unix = EXCLUDED.not_after_unix,
@@ -90,6 +96,8 @@ impl LedgerStore for PostgresLedgerStore {
                issuer = EXCLUDED.issuer,
                realm = EXCLUDED.realm,
                wazuh_agent_name = EXCLUDED.wazuh_agent_name,
+               token_id = NULL,
+               token_expires_at_unix = NULL,
                updated_at = now()",
         )
         .bind(&serial)
@@ -117,11 +125,12 @@ impl LedgerStore for PostgresLedgerStore {
         let serial = normalize_serial(&serial_hex);
         let mut tx = self.pool.begin().await?;
 
-        let existing: Option<(bool,)> =
-            sqlx::query_as("SELECT revoked FROM ledger_entry WHERE serial_hex = $1 FOR UPDATE")
-                .bind(&serial)
-                .fetch_optional(&mut *tx)
-                .await?;
+        let existing: Option<(bool,)> = sqlx::query_as(
+            "SELECT revoked FROM ledger_entry WHERE serial_hex = $1 AND entry_type = 'cert' FOR UPDATE",
+        )
+        .bind(&serial)
+        .fetch_optional(&mut *tx)
+        .await?;
 
         match existing {
             Some((true,)) => {
@@ -132,7 +141,7 @@ impl LedgerStore for PostgresLedgerStore {
             Some((false,)) => {
                 sqlx::query(
                     "UPDATE ledger_entry SET revoked = TRUE, revoked_at_unix = $2, reason = $3, updated_at = now()
-                     WHERE serial_hex = $1",
+                     WHERE serial_hex = $1 AND entry_type = 'cert'",
                 )
                 .bind(&serial)
                 .bind(revoked_at_unix as i64)
@@ -141,8 +150,8 @@ impl LedgerStore for PostgresLedgerStore {
                 .await
                 ?;
                 sqlx::query(
-                    "INSERT INTO ledger_event (event_type, serial_hex, revoked_at_unix, reason)
-                     VALUES ('REVOKED', $1, $2, $3)",
+                    "INSERT INTO ledger_event (event_type, entry_type, serial_hex, revoked_at_unix, reason)
+                     VALUES ('REVOKED', 'cert', $1, $2, $3)",
                 )
                 .bind(&serial)
                 .bind(revoked_at_unix as i64)
@@ -155,8 +164,8 @@ impl LedgerStore for PostgresLedgerStore {
             None => {
                 // Revoke of an unknown serial — insert a revoked stub.
                 sqlx::query(
-                    "INSERT INTO ledger_entry (serial_hex, subject, issued_at_unix, revoked, revoked_at_unix, reason)
-                     VALUES ($1, '', 0, TRUE, $2, $3)",
+                    "INSERT INTO ledger_entry (entry_type, serial_hex, subject, issued_at_unix, revoked, revoked_at_unix, reason)
+                     VALUES ('cert', $1, '', 0, TRUE, $2, $3)",
                 )
                 .bind(&serial)
                 .bind(revoked_at_unix as i64)
@@ -165,8 +174,8 @@ impl LedgerStore for PostgresLedgerStore {
                 .await
                 ?;
                 sqlx::query(
-                    "INSERT INTO ledger_event (event_type, subject, serial_hex, issued_at_unix, revoked_at_unix, reason)
-                     VALUES ('STUB_REVOKED', '', $1, 0, $2, $3)",
+                    "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, issued_at_unix, revoked_at_unix, reason)
+                     VALUES ('STUB_REVOKED', 'cert', '', $1, 0, $2, $3)",
                 )
                 .bind(&serial)
                 .bind(revoked_at_unix as i64)
@@ -174,6 +183,146 @@ impl LedgerStore for PostgresLedgerStore {
                 .execute(&mut *tx)
                 .await
                 ?;
+                tx.commit().await?;
+                Ok(())
+            }
+        }
+    }
+
+    #[tracing::instrument(skip(self))]
+    #[allow(clippy::too_many_arguments)]
+    async fn record_token_issued(
+        &self,
+        subject: String,
+        token_id: String,
+        issued_at_unix: u64,
+        token_expires_at_unix: Option<u64>,
+        issuer: Option<String>,
+        realm: Option<String>,
+        wazuh_agent_name: Option<String>,
+    ) -> AppResult<()> {
+        // Token IDs are case-sensitive; namespace the primary key value so it
+        // cannot collide with an uppercase hex certificate serial.
+        let serial = format!("token:{token_id}");
+        let mut tx = self.pool.begin().await?;
+
+        sqlx::query(
+            "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, token_id, issued_at_unix, token_expires_at_unix, issuer, realm, wazuh_agent_name)
+             VALUES ('ISSUED', 'enrollment_token', $1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(&subject)
+        .bind(&serial)
+        .bind(&token_id)
+        .bind(issued_at_unix as i64)
+        .bind(token_expires_at_unix.map(|v| v as i64))
+        .bind(&issuer)
+        .bind(&realm)
+        .bind(&wazuh_agent_name)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO ledger_entry (entry_type, serial_hex, subject, issued_at_unix, not_after_unix, revoked, issuer, realm, wazuh_agent_name, token_id, token_expires_at_unix)
+             VALUES ('enrollment_token', $1, $2, $3, 0, FALSE, $4, $5, $6, $7, $8)
+             ON CONFLICT (serial_hex) DO UPDATE SET
+               entry_type = 'enrollment_token',
+               subject = EXCLUDED.subject,
+               issued_at_unix = EXCLUDED.issued_at_unix,
+               not_after_unix = 0,
+               revoked = FALSE,
+               revoked_at_unix = NULL,
+               reason = NULL,
+               issuer = EXCLUDED.issuer,
+               realm = EXCLUDED.realm,
+               wazuh_agent_name = EXCLUDED.wazuh_agent_name,
+               token_id = EXCLUDED.token_id,
+               token_expires_at_unix = EXCLUDED.token_expires_at_unix,
+               updated_at = now()",
+        )
+        .bind(&serial)
+        .bind(&subject)
+        .bind(issued_at_unix as i64)
+        .bind(&issuer)
+        .bind(&realm)
+        .bind(&wazuh_agent_name)
+        .bind(&token_id)
+        .bind(token_expires_at_unix.map(|v| v as i64))
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn mark_token_revoked(
+        &self,
+        token_id: String,
+        reason: Option<String>,
+        revoked_at_unix: u64,
+    ) -> AppResult<()> {
+        let mut tx = self.pool.begin().await?;
+
+        let existing: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT serial_hex, subject, revoked FROM ledger_entry
+             WHERE entry_type = 'enrollment_token' AND token_id = $1 FOR UPDATE",
+        )
+        .bind(&token_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+
+        match existing {
+            Some((_, _, true)) => {
+                tx.commit().await?;
+                Ok(())
+            }
+            Some((serial, subject, false)) => {
+                sqlx::query(
+                    "UPDATE ledger_entry SET revoked = TRUE, revoked_at_unix = $2, reason = $3, updated_at = now()
+                     WHERE entry_type = 'enrollment_token' AND token_id = $1",
+                )
+                .bind(&token_id)
+                .bind(revoked_at_unix as i64)
+                .bind(&reason)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, token_id, revoked_at_unix, reason)
+                     VALUES ('REVOKED', 'enrollment_token', $1, $2, $3, $4, $5)",
+                )
+                .bind(&subject)
+                .bind(&serial)
+                .bind(&token_id)
+                .bind(revoked_at_unix as i64)
+                .bind(&reason)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                Ok(())
+            }
+            None => {
+                // Revoke of an unknown token — insert a revoked token stub.
+                let serial = format!("token:{token_id}");
+                sqlx::query(
+                    "INSERT INTO ledger_entry (entry_type, serial_hex, subject, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, token_id)
+                     VALUES ('enrollment_token', $1, '', 0, 0, TRUE, $2, $3, $4)",
+                )
+                .bind(&serial)
+                .bind(revoked_at_unix as i64)
+                .bind(&reason)
+                .bind(&token_id)
+                .execute(&mut *tx)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, token_id, issued_at_unix, revoked_at_unix, reason)
+                     VALUES ('STUB_REVOKED', 'enrollment_token', '', $1, $2, 0, $3, $4)",
+                )
+                .bind(&serial)
+                .bind(&token_id)
+                .bind(revoked_at_unix as i64)
+                .bind(&reason)
+                .execute(&mut *tx)
+                .await?;
                 tx.commit().await?;
                 Ok(())
             }
@@ -194,7 +343,7 @@ impl LedgerStore for PostgresLedgerStore {
         let now = wazuh_cert_oauth2_model::models::now_unix();
         let rows: Vec<(String, Option<String>)> = sqlx::query_as(
             "SELECT serial_hex, wazuh_agent_name FROM ledger_entry
-             WHERE subject = $1 AND revoked = FALSE
+             WHERE subject = $1 AND revoked = FALSE AND entry_type = 'cert'
                AND (COALESCE(not_after_unix, 0) = 0 OR not_after_unix > $2)
              FOR UPDATE",
         )
@@ -222,7 +371,7 @@ impl LedgerStore for PostgresLedgerStore {
             }
             sqlx::query(
                 "UPDATE ledger_entry SET revoked = TRUE, revoked_at_unix = $2, reason = $3, updated_at = now()
-                 WHERE serial_hex = $1",
+                 WHERE serial_hex = $1 AND entry_type = 'cert'",
             )
             .bind(serial)
             .bind(revoked_at_unix as i64)
@@ -231,8 +380,8 @@ impl LedgerStore for PostgresLedgerStore {
             .await
             ?;
             sqlx::query(
-                "INSERT INTO ledger_event (event_type, subject, serial_hex, revoked_at_unix, reason)
-                 VALUES ('REVOKED', $1, $2, $3, $4)",
+                "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, revoked_at_unix, reason)
+                 VALUES ('REVOKED', 'cert', $1, $2, $3, $4)",
             )
             .bind(&subject)
             .bind(serial)
@@ -250,7 +399,7 @@ impl LedgerStore for PostgresLedgerStore {
     #[tracing::instrument(skip(self))]
     async fn find_by_subject(&self, subject: &str) -> AppResult<Vec<LedgerEntry>> {
         let rows = sqlx::query(
-            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name
+            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name, entry_type, token_id, token_expires_at_unix
              FROM ledger_entry WHERE subject = $1 ORDER BY issued_at_unix",
         )
         .bind(subject)
@@ -263,9 +412,9 @@ impl LedgerStore for PostgresLedgerStore {
     async fn find_active(&self) -> AppResult<Vec<LedgerEntry>> {
         let now = wazuh_cert_oauth2_model::models::now_unix();
         let rows = sqlx::query(
-            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name
+            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name, entry_type, token_id, token_expires_at_unix
              FROM ledger_entry WHERE revoked = FALSE
-               AND (COALESCE(not_after_unix, 0) = 0 OR not_after_unix > $1)
+               AND (entry_type = 'enrollment_token' OR COALESCE(not_after_unix, 0) = 0 OR not_after_unix > $1)
              ORDER BY issued_at_unix",
         )
         .bind(now as i64)
@@ -277,7 +426,7 @@ impl LedgerStore for PostgresLedgerStore {
     #[tracing::instrument(skip(self))]
     async fn find_revoked(&self) -> AppResult<Vec<LedgerEntry>> {
         let rows = sqlx::query(
-            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name
+            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name, entry_type, token_id, token_expires_at_unix
              FROM ledger_entry WHERE revoked = TRUE ORDER BY issued_at_unix",
         )
         .fetch_all(&self.pool)
@@ -288,7 +437,7 @@ impl LedgerStore for PostgresLedgerStore {
     #[tracing::instrument(skip(self))]
     async fn find_all(&self) -> AppResult<Vec<LedgerEntry>> {
         let rows = sqlx::query(
-            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name
+            "SELECT subject, serial_hex, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name, entry_type, token_id, token_expires_at_unix
              FROM ledger_entry ORDER BY issued_at_unix",
         )
         .fetch_all(&self.pool)
@@ -522,5 +671,49 @@ mod tests {
             .expect("find_by_subject");
         assert_eq!(by_subject.len(), 1);
         assert_eq!(by_subject[0].serial_hex, "ABCD02");
+    }
+
+    #[tokio::test]
+    async fn postgres_records_and_revokes_enrollment_token() {
+        let Some(store) = test_store().await else {
+            return;
+        };
+        let subject = unique_subject("pg-token");
+        let token_id = format!("AbC_123-{}", &subject[subject.len().saturating_sub(14)..]);
+
+        store
+            .record_token_issued(
+                subject.clone(),
+                token_id.clone(),
+                100,
+                Some(200),
+                None,
+                None,
+                Some("agent-1".to_string()),
+            )
+            .await
+            .expect("record_token_issued");
+
+        let entries = store
+            .find_by_subject(&subject)
+            .await
+            .expect("find_by_subject");
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].is_enrollment_token());
+        assert_eq!(entries[0].token_id.as_deref(), Some(token_id.as_str()));
+        assert_eq!(entries[0].token_expires_at_unix, Some(200));
+
+        store
+            .mark_token_revoked(token_id.clone(), Some("replaced".to_string()), 300)
+            .await
+            .expect("mark_token_revoked");
+
+        let entries = store
+            .find_by_subject(&subject)
+            .await
+            .expect("find_by_subject");
+        assert!(entries[0].revoked);
+        assert_eq!(entries[0].reason.as_deref(), Some("replaced"));
+        assert_eq!(entries[0].revoked_at_unix, Some(300));
     }
 }

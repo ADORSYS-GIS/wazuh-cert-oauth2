@@ -43,6 +43,11 @@ pub async fn build_state(opt: &Opt) -> AppResult<ProxyState> {
             }
         }
     };
+    let non_empty = |value: Option<String>| {
+        value
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
     let state = ProxyState::new(
         opt.server_base_url.clone(),
         spool_backend,
@@ -52,28 +57,30 @@ pub async fn build_state(opt: &Opt) -> AppResult<ProxyState> {
         Duration::from_millis(opt.retry_max_ms),
         Duration::from_secs(opt.spool_interval_secs),
         Duration::from_secs(opt.spool_evict_ttl_secs),
-        opt.proxy_bearer_token.clone(),
-        opt.oauth_issuer.clone(),
-        opt.oauth_client_id.clone(),
-        opt.oauth_client_secret.clone(),
-        opt.oauth_scope.clone(),
-        opt.oauth_audience.clone(),
+        non_empty(opt.proxy_bearer_token.clone()),
+        non_empty(opt.oauth_issuer.clone()),
+        non_empty(opt.oauth_client_id.clone()),
+        non_empty(opt.oauth_client_secret.clone()),
+        non_empty(opt.oauth_scope.clone()),
+        non_empty(opt.oauth_audience.clone()),
         opt.keycloak_revoke_reason.clone(),
-        opt.webhook_basic_user.clone(),
-        opt.webhook_basic_password.clone(),
-        opt.webhook_api_key.clone(),
-        opt.webhook_bearer_token.clone(),
-        opt.github_token.clone(),
-        opt.github_repo_owner.clone(),
-        opt.github_repo_name.clone(),
-        opt.keycloak_admin_base_url.clone(),
-        opt.wazuh_manager_url.clone(),
-        opt.wazuh_api_user.clone(),
-        opt.wazuh_api_password.clone(),
-        opt.wazuh_api_token.clone(),
+        non_empty(opt.webhook_basic_user.clone()),
+        non_empty(opt.webhook_basic_password.clone()),
+        non_empty(opt.webhook_api_key.clone()),
+        non_empty(opt.webhook_bearer_token.clone()),
+        non_empty(opt.github_token.clone()),
+        non_empty(opt.github_repo_owner.clone()),
+        non_empty(opt.github_repo_name.clone()),
+        non_empty(opt.keycloak_admin_base_url.clone()),
+        non_empty(opt.wazuh_manager_url.clone()),
+        non_empty(opt.wazuh_api_user.clone()),
+        non_empty(opt.wazuh_api_password.clone()),
+        non_empty(opt.wazuh_api_token.clone()),
         opt.wazuh_eviction_grace_seconds,
         opt.wazuh_api_tls_verify,
-        opt.wazuh_api_ca_bundle.clone(),
+        opt.wazuh_api_ca_bundle
+            .clone()
+            .filter(|p| !p.as_os_str().is_empty()),
     )?;
     Ok(state)
 }

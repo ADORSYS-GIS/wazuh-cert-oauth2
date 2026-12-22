@@ -1,5 +1,6 @@
 use crate::handlers::middle::JwtToken;
 use crate::models::ca_config::CaProvider;
+use crate::models::enrollment_config::MultiAgentPolicy;
 use crate::shared::certs::sign_csr;
 use crate::shared::crl::CrlState;
 use crate::shared::ledger::Ledger;
@@ -14,7 +15,7 @@ use wazuh_cert_oauth2_model::models::signed_cert_response::SignedCertResponse;
 /// Sign a CSR for a new agent using the issuing CA
 /// Expects a PKCS#10 CSR in PEM format; returns the signed certificate and CA cert
 #[post("/register-agent", format = "application/json", data = "<dto>")]
-#[tracing::instrument(skip(dto, token, config, ledger, crl, webhook), fields(sub = %token.claims.sub))]
+#[tracing::instrument(skip(dto, token, config, ledger, crl, webhook, policy), fields(sub = %token.claims.sub))]
 pub async fn register_agent(
     dto: Json<SignCsrRequest>,
     token: JwtToken,
@@ -22,6 +23,7 @@ pub async fn register_agent(
     ledger: &State<Ledger>,
     crl: &State<CrlState>,
     webhook: &State<Option<WebhookNotifier>>,
+    policy: &State<MultiAgentPolicy>,
 ) -> Result<Json<SignedCertResponse>, AppError> {
     info!(
         "POST /register-agent called for subject={}",
@@ -35,6 +37,7 @@ pub async fn register_agent(
         ledger.inner(),
         crl.inner(),
         webhook.inner().as_ref(),
+        policy.inner(),
     )
     .await
     {

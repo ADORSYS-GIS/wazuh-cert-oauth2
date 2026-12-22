@@ -5,11 +5,14 @@ use std::sync::Arc;
 use tokio::fs;
 use tokio::sync::RwLock;
 use wazuh_cert_oauth2_model::models::errors::AppResult;
+use wazuh_cert_oauth2_model::models::ledger_entry::ENTRY_TYPE_ENROLLMENT_TOKEN;
+
+const CSV_HEADER: &str = "subject,serial_hex,issued_at_unix,not_after_unix,revoked,revoked_at_unix,reason,issuer,realm,wazuh_agent_name,entry_type,token_id,token_expires_at_unix\n";
 
 pub async fn persist_csv(path: &PathBuf, inner: &Arc<RwLock<Vec<LedgerEntry>>>) -> AppResult<()> {
     let data = inner.read().await.clone();
     let mut out = String::new();
-    out.push_str("subject,serial_hex,issued_at_unix,not_after_unix,revoked,revoked_at_unix,reason,issuer,realm,wazuh_agent_name\n");
+    out.push_str(CSV_HEADER);
     for e in data.iter() {
         let subject = escape_csv_field(&e.subject);
         let serial = escape_csv_field(&e.serial_hex);
@@ -25,8 +28,14 @@ pub async fn persist_csv(path: &PathBuf, inner: &Arc<RwLock<Vec<LedgerEntry>>>) 
         let realm = escape_csv_field(realm);
         let agent_name = e.wazuh_agent_name.as_deref().unwrap_or("");
         let agent_name = escape_csv_field(agent_name);
+        let entry_type = escape_csv_field(&e.entry_type);
+        let token_id = escape_csv_field(e.token_id.as_deref().unwrap_or(""));
+        let token_expires = e
+            .token_expires_at_unix
+            .map(|v| v.to_string())
+            .unwrap_or_default();
         out.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
             subject,
             serial,
             issued,
@@ -36,7 +45,10 @@ pub async fn persist_csv(path: &PathBuf, inner: &Arc<RwLock<Vec<LedgerEntry>>>) 
             reason,
             issuer,
             realm,
-            agent_name
+            agent_name,
+            entry_type,
+            token_id,
+            token_expires
         ));
     }
 
@@ -71,7 +83,6 @@ fn parse_csv_line(idx: usize, line: &str) -> Option<LedgerEntry> {
         return None;
     }
     let subject = unescape_csv_field(&fields[0]);
-    let serial_hex = unescape_csv_field(&fields[1]);
     let issued_at_unix = fields[2].parse::<u64>().unwrap_or_default();
     let default_not_after_unix = LedgerEntry::compute_not_after(issued_at_unix);
 
@@ -112,6 +123,18 @@ fn parse_csv_line(idx: usize, line: &str) -> Option<LedgerEntry> {
     let issuer = optional_field(&fields, issuer_idx);
     let realm = optional_field(&fields, realm_idx);
     let wazuh_agent_name = optional_field(&fields, agent_idx);
+    let entry_type = optional_field(&fields, 10).unwrap_or_else(|| {
+        wazuh_cert_oauth2_model::models::ledger_entry::ENTRY_TYPE_CERT.to_string()
+    });
+    let token_id = optional_field(&fields, 11);
+    let token_expires_at_unix = optional_field(&fields, 12).and_then(|v| v.parse::<u64>().ok());
+    let mut serial_hex = unescape_csv_field(&fields[1]);
+    if entry_type == ENTRY_TYPE_ENROLLMENT_TOKEN
+        && serial_hex.is_empty()
+        && let Some(ref id) = token_id
+    {
+        serial_hex = format!("token:{id}");
+    }
     Some(LedgerEntry {
         subject,
         serial_hex,
@@ -123,6 +146,9 @@ fn parse_csv_line(idx: usize, line: &str) -> Option<LedgerEntry> {
         issuer,
         realm,
         wazuh_agent_name,
+        entry_type,
+        token_id,
+        token_expires_at_unix,
     })
 }
 
@@ -253,18 +279,24 @@ mod tests {
                 issuer: Some("https://issuer/realms/main".to_string()),
                 realm: Some("main".to_string()),
                 wazuh_agent_name: Some("DevOps-SRE-main".to_string()),
+                entry_type: "cert".to_string(),
+                token_id: None,
+                token_expires_at_unix: None,
             },
             LedgerEntry {
                 subject: "user-b".to_string(),
-                serial_hex: "BB22".to_string(),
+                serial_hex: "token:Tok_ABC-123456789012".to_string(),
                 issued_at_unix: 222,
-                not_after_unix: 31_622_500,
+                not_after_unix: 0,
                 revoked: true,
                 revoked_at_unix: Some(333),
                 reason: Some("operator request".to_string()),
                 issuer: None,
                 realm: None,
                 wazuh_agent_name: None,
+                entry_type: "enrollment_token".to_string(),
+                token_id: Some("Tok_ABC-123456789012".to_string()),
+                token_expires_at_unix: Some(900),
             },
         ];
 
@@ -281,8 +313,25 @@ mod tests {
         assert_eq!(parsed[0].not_after_unix, 31_622_400);
         assert_eq!(parsed[1].revoked, entries[1].revoked);
         assert_eq!(parsed[1].reason, entries[1].reason);
-        assert_eq!(parsed[1].not_after_unix, 31_622_500);
+        assert_eq!(parsed[1].not_after_unix, 0);
+        assert!(parsed[1].is_enrollment_token());
+        assert_eq!(parsed[1].token_id, entries[1].token_id);
+        assert_eq!(parsed[1].token_expires_at_unix, Some(900));
+        assert!(parsed[0].is_cert());
 
         let _ = fs::remove_dir_all(parent).await;
+    }
+
+    #[test]
+    fn parse_csv_defaults_legacy_rows_to_cert_entry() {
+        let csv = concat!(
+            "subject,serial_hex,issued_at_unix,not_after_unix,revoked,revoked_at_unix,reason,issuer,realm,wazuh_agent_name\n",
+            "user-a,ABC123,100,9999999999,false,,,,,\n"
+        );
+        let rows = parse_csv(csv).expect("csv should parse");
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].is_cert());
+        assert_eq!(rows[0].token_id, None);
+        assert_eq!(rows[0].token_expires_at_unix, None);
     }
 }

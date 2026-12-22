@@ -31,8 +31,9 @@ async fn main() {
     }
 }
 
-/// Orchestrates the CSR flow: stop agent, obtain token, validate claims,
-/// generate CSR and key, submit CSR, save cert+key, set agent name, restart agent.
+/// Orchestrates the Wazuh 5 enrollment flow: stop agent, obtain token, validate
+/// claims, request an enrollment token, update ossec.conf, save the token, and
+/// restart the agent to perform native enrollment.
 async fn app() -> AppResult<()> {
     match Opt::try_parse() {
         Ok(opt) => {

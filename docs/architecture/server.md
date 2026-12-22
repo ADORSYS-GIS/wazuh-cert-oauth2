@@ -23,8 +23,9 @@ The central backend that validates OIDC tokens, signs CSRs using a Root CA, and 
 | `GET`  | `/health`             | Liveness probe.                                                    |
 | `GET`  | `/crl/issuing.crl`    | Current CRL as `application/pkix-crl`.                             |
 | `GET`  | `/api/revocations`    | JSON view of revoked entries (auth required).                      |
-| `POST` | `/api/revoke`         | Revoke by serial or subject; triggers CRL rebuild (auth required). |
-| `POST` | `/api/register-agent` | Sign CSR and return signed cert + CA (auth required).              |
+| `POST` | `/api/revoke`          | Revoke by serial or subject; triggers CRL rebuild for certificates (auth required). |
+| `POST` | `/api/register-agent`  | Sign CSR and return signed cert + CA (legacy 4.x flow; auth required). |
+| `POST` | `/api/enrollment-token`| Mint a Wazuh 5.x enrollment token for the authenticated subject (auth required). |
 
 ## Certificate contents
 
@@ -52,6 +53,19 @@ The central backend that validates OIDC tokens, signs CSRs using a Root CA, and 
 | `--database-url`         | `DATABASE_URL`         | (optional)          | PostgreSQL DSN. When set, the ledger uses PostgreSQL as the system of record; otherwise it falls back to the CSV ledger at `LEDGER_PATH`. |
 | `--webhook-base-url`     | `WEBHOOK_BASE_URL`     | (optional)          | Base URL of the webhook (for eviction notifications).                                                                                     |
 | `--webhook-bearer-token` | `WEBHOOK_BEARER_TOKEN` | (optional)          | Bearer token for the webhook.                                                                                                             |
+| `--wazuh-manager-url`    | `WAZUH_MANAGER_URL`    | (optional)          | Wazuh Manager API base URL for enrollment-token mint/revoke.                                                                              |
+| `--wazuh-api-user`       | `WAZUH_API_USER`       | (optional)          | Wazuh Manager API user.                                                                                                                   |
+| `--wazuh-api-password`   | `WAZUH_API_PASSWORD`   | (optional)          | Wazuh Manager API password.                                                                                                               |
+| `--wazuh-api-token`      | `WAZUH_API_TOKEN`      | (optional)          | Static Wazuh Manager API token.                                                                                                           |
+| `--wazuh-api-tls-verify` | `WAZUH_API_TLS_VERIFY` | `true`              | Verify Wazuh Manager API TLS certificate.                                                                                                 |
+| `--wazuh-api-ca-bundle`  | `WAZUH_API_CA_BUNDLE`  | (optional)          | PEM CA bundle for the Wazuh Manager API.                                                                                                  |
+| `--wazuh-enrollment-address` | `WAZUH_ENROLLMENT_ADDRESS` | derived from manager URL | Address written into enrollment tokens (must match listener certificate SAN).                                                    |
+| `--wazuh-enrollment-port` | `WAZUH_ENROLLMENT_PORT` | (optional)        | Enrollment port written into tokens.                                                                                                      |
+| `--wazuh-enrollment-prefix` | `WAZUH_ENROLLMENT_PREFIX` | (optional)      | Enrollment URL prefix written into tokens.                                                                                                |
+| `--wazuh-enrollment-token-ttl-secs` | `WAZUH_ENROLLMENT_TOKEN_TTL_SECS` | `600` | Enrollment token lifetime in seconds.                                                                                             |
+| `--wazuh-enrollment-token-max-uses` | `WAZUH_ENROLLMENT_TOKEN_MAX_USES` | `1`   | Maximum enrollments per token.                                                                                                    |
+| `--wazuh-enrollment-embed-ca` | `WAZUH_ENROLLMENT_EMBED_CA` | `false`     | Embed manager CA in tokens instead of pinning.                                                                                            |
+| `--wazuh-multi-agent-roles` | `WAZUH_MULTI_AGENT_ROLES` | `wazuh_admin,wazuh_multi_agent` | OAuth roles allowed to keep multiple active agents/enrollments.                                                                 |
 
 ## Data and persistence
 
@@ -87,9 +101,9 @@ external CRL copy.
 
 ### Ledger fields
 
-CSV columns: `subject,serial_hex,issued_at_unix,revoked,revoked_at_unix,reason,issuer,realm`.
+CSV columns: `subject,serial_hex,issued_at_unix,not_after_unix,revoked,revoked_at_unix,reason,issuer,realm,wazuh_agent_name,entry_type,token_id,token_expires_at_unix`.
 
-`issuer` and `realm` are optional; older rows may omit them and are handled gracefully.
+`issuer`, `realm`, `wazuh_agent_name`, and the trailing enrollment-token columns are optional; older rows are handled gracefully and default to `entry_type=cert`. Token entries remain active in the ledger until revoked/replaced and are excluded from the X.509 CRL.
 
 ### One-time CSV → PostgreSQL import
 

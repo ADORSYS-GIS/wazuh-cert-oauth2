@@ -16,6 +16,16 @@ pub enum AppError {
     #[error("Upstream error: {0}")]
     UpstreamError(String),
 
+    /// Structured error returned by the Wazuh Manager API. Kept separate so
+    /// validation-style rejections (for example error 1768: enrollment address
+    /// not in the listener certificate SAN) can be surfaced to the caller.
+    #[error("Wazuh API error (status {status}, code {code:?}): {detail}")]
+    WazuhApi {
+        status: u16,
+        code: Option<i64>,
+        detail: String,
+    },
+
     #[cfg(feature = "postgres")]
     #[error("Database error: {0}")]
     DatabaseError(#[from] sqlx::Error),
@@ -138,6 +148,13 @@ impl AppError {
     fn status(&self) -> Status {
         match &self {
             AppError::UpstreamError(_) => Status::BadGateway,
+            AppError::WazuhApi { status, code, .. } => {
+                if (400..500).contains(status) || *code == Some(1768) {
+                    Status::BadRequest
+                } else {
+                    Status::BadGateway
+                }
+            }
             #[cfg(feature = "postgres")]
             AppError::DatabaseError(_) => Status::BadGateway,
             AppError::Conflict(_) => Status::Conflict,
@@ -208,6 +225,37 @@ mod tests {
     fn upstream_error_maps_to_bad_gateway() {
         assert_eq!(
             AppError::UpstreamError("up".into()).status(),
+            Status::BadGateway
+        );
+    }
+
+    #[test]
+    fn wazuh_api_validation_error_maps_to_bad_request() {
+        assert_eq!(
+            AppError::WazuhApi {
+                status: 400,
+                code: Some(1768),
+                detail: "address not in listener certificate".into(),
+            }
+            .status(),
+            Status::BadRequest
+        );
+        assert_eq!(
+            AppError::WazuhApi {
+                status: 500,
+                code: Some(1768),
+                detail: "address not in listener certificate".into(),
+            }
+            .status(),
+            Status::BadRequest
+        );
+        assert_eq!(
+            AppError::WazuhApi {
+                status: 500,
+                code: None,
+                detail: "boom".into(),
+            }
+            .status(),
             Status::BadGateway
         );
     }

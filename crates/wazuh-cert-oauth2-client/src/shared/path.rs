@@ -1,34 +1,24 @@
 use std::path::{Path, PathBuf};
 
-/// Define a function to handle the default cert path
-pub fn default_server_ca_cert_path() -> String {
-    let cert_path = default_path_to_ossec();
-    let path_buf = cert_path.join("etc").join("ca_cert.pem");
+/// Default path to the Wazuh 5 enrollment token staged for first-start bootstrap.
+pub fn default_enrollment_token_path() -> String {
+    let ossec = default_path_to_ossec();
+    let path_buf = if cfg!(target_os = "windows") {
+        ossec.join("enrollment_token")
+    } else {
+        ossec.join("etc").join("enrollment_token")
+    };
     path_buf.display().to_string()
 }
 
-/// Define a function to handle the default cert path
-pub fn default_cert_path() -> String {
-    let cert_path = default_path_to_ossec();
-    let path_buf = cert_path.join("etc").join("sslagent.cert");
-    path_buf.display().to_string()
-}
-
-/// Define a function to handle the default key path
-pub fn default_key_path() -> String {
-    let cert_path = default_path_to_ossec();
-    let path_buf = cert_path.join("etc").join("sslagent.key");
-    path_buf.display().to_string()
-}
-
-/// Define a function to handle the default agent control path
+/// Default path to the agent control binary (`wazuh-control`).
 pub fn default_path_agent_control() -> String {
     let ossec_path = default_path_to_ossec();
     let path_buf = ossec_path.join("bin").join("wazuh-control");
     path_buf.display().to_string()
 }
 
-/// Define a function to handle the default path to ossec.conf
+/// Default path to `ossec.conf`.
 pub fn default_path_to_ossec_conf() -> String {
     let ossec_path = default_path_to_ossec();
     let path_buf = if cfg!(target_os = "windows") {
@@ -39,7 +29,7 @@ pub fn default_path_to_ossec_conf() -> String {
     path_buf.display().to_string()
 }
 
-/// Define a function to handle the default path to ossec
+/// Default path to the Wazuh installation root.
 pub fn default_path_to_ossec() -> PathBuf {
     let base_path = if cfg!(target_os = "macos") {
         "/Library/Ossec"
@@ -55,8 +45,8 @@ pub fn default_path_to_ossec() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{
-        default_cert_path, default_key_path, default_path_agent_control, default_path_to_ossec,
-        default_path_to_ossec_conf, default_server_ca_cert_path,
+        default_enrollment_token_path, default_path_agent_control, default_path_to_ossec,
+        default_path_to_ossec_conf,
     };
 
     fn normalize(p: String) -> String {
@@ -64,18 +54,16 @@ mod tests {
     }
 
     #[test]
-    fn default_cert_key_and_ca_paths_are_under_ossec_etc() {
+    fn default_enrollment_token_path_matches_platform_layout() {
         let base = normalize(default_path_to_ossec().display().to_string());
-        let cert = normalize(default_cert_path());
-        let key = normalize(default_key_path());
-        let ca = normalize(default_server_ca_cert_path());
-
-        assert!(cert.starts_with(&base));
-        assert!(key.starts_with(&base));
-        assert!(ca.starts_with(&base));
-        assert!(cert.ends_with("/etc/sslagent.cert"));
-        assert!(key.ends_with("/etc/sslagent.key"));
-        assert!(ca.ends_with("/etc/ca_cert.pem"));
+        let token = normalize(default_enrollment_token_path());
+        assert!(token.starts_with(&base));
+        if cfg!(target_os = "windows") {
+            assert!(token.ends_with("/enrollment_token"));
+            assert!(!token.contains("/etc/"));
+        } else {
+            assert!(token.ends_with("/etc/enrollment_token"));
+        }
     }
 
     #[test]

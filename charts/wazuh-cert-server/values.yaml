@@ -176,6 +176,21 @@ cert:
             WEBHOOK_BASE_URL: ""
             WEBHOOK_BEARER_TOKEN: ""
 
+            # Wazuh 5 enrollment-token issuance (optional; empty manager URL disables /api/enrollment-token)
+            WAZUH_MANAGER_URL: ""
+            WAZUH_API_USER: ""
+            WAZUH_API_PASSWORD: ""
+            WAZUH_API_TOKEN: ""
+            WAZUH_API_TLS_VERIFY: "true"
+            WAZUH_API_CA_BUNDLE: ""
+            WAZUH_ENROLLMENT_ADDRESS: ""
+            # WAZUH_ENROLLMENT_PORT: ""
+            # WAZUH_ENROLLMENT_PREFIX: ""
+            WAZUH_ENROLLMENT_TOKEN_TTL_SECS: "600"
+            WAZUH_ENROLLMENT_TOKEN_MAX_USES: "1"
+            WAZUH_ENROLLMENT_EMBED_CA: "false"
+            WAZUH_MULTI_AGENT_ROLES: "wazuh_admin,wazuh_multi_agent"
+
           probes:
             startup:
               enabled: true

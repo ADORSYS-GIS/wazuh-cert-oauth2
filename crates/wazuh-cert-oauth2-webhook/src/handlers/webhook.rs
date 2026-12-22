@@ -75,22 +75,38 @@ async fn handle_revoke(state: &State<ProxyState>, p: WebhookRequest) -> Result<S
 
     let reason_str = reason.as_deref().unwrap_or("");
 
-    // Fetch the active ledger entry *before* forwarding the revoke so the
-    // wazuh_agent_name is still present on the active entry.
-    let wazuh_agent_name =
+    // Fetch active ledger entries *before* forwarding the revoke so token IDs
+    // and wazuh_agent_name values are still present on the active entries.
+    // All active entries for the subject are considered (multi-agent subjects
+    // may have several agents and tokens).
+    let (agent_names, token_ids) =
         if !reason_str.to_ascii_lowercase().starts_with("auto-rotate") && !reason_str.is_empty() {
             match state.fetch_ledger_by_subject(&subject).await {
-                Ok(entries) => entries
-                    .iter()
-                    .rfind(|e| !e.revoked && e.wazuh_agent_name.is_some())
-                    .and_then(|e| e.wazuh_agent_name.clone()),
+                Ok(entries) => {
+                    let mut names: Vec<String> = Vec::new();
+                    let mut tokens: Vec<String> = Vec::new();
+                    for entry in entries.iter().filter(|e| !e.revoked) {
+                        if let Some(name) = &entry.wazuh_agent_name
+                            && !names.contains(name)
+                        {
+                            names.push(name.clone());
+                        }
+                        if entry.is_enrollment_token()
+                            && let Some(id) = &entry.token_id
+                            && !tokens.contains(id)
+                        {
+                            tokens.push(id.clone());
+                        }
+                    }
+                    (names, tokens)
+                }
                 Err(e) => {
                     warn!(subject = %subject, "Failed to fetch ledger from server: {}", e);
-                    None
+                    (Vec::new(), Vec::new())
                 }
             }
         } else {
-            None
+            (Vec::new(), Vec::new())
         };
 
     let req = RevokeRequest {
@@ -121,24 +137,53 @@ async fn handle_revoke(state: &State<ProxyState>, p: WebhookRequest) -> Result<S
             .unwrap_or_default()
             .as_secs();
 
-        let evict_req = EvictRequest {
-            subject: subject.clone(),
-            wazuh_agent_name,
-            reason: reason_str.to_string(),
-            triggered_at_unix,
-            agent_id: None,
-            delete_after_unix: None,
-        };
-        info!(
-            subject = %subject,
-            reason = %reason_str,
-            "Queuing eviction for revoked certificate"
-        );
-        if let Err(e) = state.queue_evict(evict_req).await {
-            error!(
-                "CRITICAL: failed to spool eviction request for {}: {}",
-                subject, e
+        if agent_names.is_empty() {
+            // Either a token-only enrollment (agent not enrolled yet) or a
+            // legacy subject with no stored agent name. Keep one request so
+            // token revocation still runs and legacy lookup is preserved.
+            let evict_req = EvictRequest {
+                subject: subject.clone(),
+                wazuh_agent_name: None,
+                reason: reason_str.to_string(),
+                triggered_at_unix,
+                agent_id: None,
+                delete_after_unix: None,
+                token_ids,
+            };
+            info!(
+                subject = %subject,
+                reason = %reason_str,
+                "Queuing eviction/token-revocation request"
             );
+            if let Err(e) = state.queue_evict(evict_req).await {
+                error!(
+                    "CRITICAL: failed to spool eviction request for {}: {}",
+                    subject, e
+                );
+            }
+        } else {
+            for agent_name in agent_names {
+                let evict_req = EvictRequest {
+                    subject: subject.clone(),
+                    wazuh_agent_name: Some(agent_name),
+                    reason: reason_str.to_string(),
+                    triggered_at_unix,
+                    agent_id: None,
+                    delete_after_unix: None,
+                    token_ids: token_ids.clone(),
+                };
+                info!(
+                    subject = %subject,
+                    reason = %reason_str,
+                    "Queuing eviction for revoked enrollment"
+                );
+                if let Err(e) = state.queue_evict(evict_req).await {
+                    error!(
+                        "CRITICAL: failed to spool eviction request for {}: {}",
+                        subject, e
+                    );
+                }
+            }
         }
     } else {
         warn!(

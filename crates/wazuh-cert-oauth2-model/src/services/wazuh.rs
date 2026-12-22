@@ -1,5 +1,5 @@
 use reqwest::Client;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -42,6 +42,151 @@ pub struct AgentItem {
 pub struct OSInfo {
     #[serde(default)]
     pub platform: String,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct CreatedEnrollmentToken {
+    pub token: String,
+    pub id: String,
+    pub address: String,
+    #[serde(default)]
+    pub expires: String,
+    #[serde(default)]
+    pub pin_hex: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CreateEnrollmentTokenResponse {
+    data: CreatedEnrollmentToken,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct EnrollmentTokenItem {
+    pub id: String,
+    pub address: String,
+    #[serde(default)]
+    pub created: Option<String>,
+    #[serde(default)]
+    pub expires: Option<String>,
+    #[serde(default)]
+    pub max_uses: u64,
+    #[serde(default)]
+    pub uses: u64,
+    #[serde(default)]
+    pub revoked: bool,
+    #[serde(default)]
+    pub credential: bool,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct EnrollmentTokensResponse {
+    data: EnrollmentTokensData,
+}
+
+#[derive(Deserialize)]
+struct EnrollmentTokensData {
+    affected_items: Vec<EnrollmentTokenItem>,
+    #[serde(default)]
+    total_affected_items: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CreateEnrollmentTokenParams {
+    pub address: String,
+    pub port: Option<u16>,
+    pub prefix: Option<String>,
+    pub ttl_secs: Option<u64>,
+    pub max_uses: Option<u64>,
+    pub description: Option<String>,
+    pub embed_ca: Option<bool>,
+}
+
+#[derive(Serialize, Clone)]
+struct CreateEnrollmentTokenBody {
+    address: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prefix: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ttl: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_uses: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    embed_ca: Option<bool>,
+}
+
+impl From<CreateEnrollmentTokenParams> for CreateEnrollmentTokenBody {
+    fn from(params: CreateEnrollmentTokenParams) -> Self {
+        Self {
+            address: params.address,
+            port: params.port,
+            prefix: params.prefix,
+            ttl: params.ttl_secs.map(|secs| format!("{secs}s")),
+            max_uses: params.max_uses,
+            description: params.description,
+            embed_ca: params.embed_ca,
+        }
+    }
+}
+
+/// Extract the Wazuh API error code and human-readable detail from a response
+/// body. Wazuh uses two error shapes:
+///   * `{"error": 1768, "title": "...", "detail": "..."}`
+///   * `{"title": "...", "detail": "...", "code": 1768}`
+fn extract_api_error(body: &str) -> (Option<i64>, Option<String>) {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(body) else {
+        return (None, None);
+    };
+
+    let code = value
+        .get("error")
+        .and_then(|v| v.as_i64())
+        .or_else(|| value.get("code").and_then(|v| v.as_i64()))
+        .or_else(|| {
+            value
+                .get("error")
+                .and_then(|v| v.get("code"))
+                .and_then(|v| v.as_i64())
+        });
+
+    let detail = value
+        .get("detail")
+        .and_then(|v| v.as_str())
+        .or_else(|| value.get("title").and_then(|v| v.as_str()))
+        .or_else(|| value.get("message").and_then(|v| v.as_str()))
+        .map(str::to_string)
+        .or_else(|| {
+            value
+                .get("error")
+                .and_then(|v| v.get("message"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        });
+
+    (code, detail)
+}
+
+async fn parse_wazuh_error(resp: reqwest::Response, context: &str) -> AppError {
+    let status = resp.status().as_u16();
+    let body = resp.text().await.unwrap_or_default();
+    let (code, detail) = extract_api_error(&body);
+    let detail = detail.unwrap_or_else(|| {
+        if body.is_empty() {
+            format!("{context} failed with status {status}")
+        } else {
+            format!("{context} failed with status {status}: {body}")
+        }
+    });
+    AppError::WazuhApi {
+        status,
+        code,
+        detail,
+    }
 }
 
 #[derive(Clone)]
@@ -395,6 +540,127 @@ impl WazuhClient {
         Ok(())
     }
 
+    /// Mint a Wazuh 5 enrollment token for a new agent.
+    #[tracing::instrument(skip(self, params), fields(address = %params.address))]
+    pub async fn create_enrollment_token(
+        &self,
+        params: CreateEnrollmentTokenParams,
+    ) -> AppResult<CreatedEnrollmentToken> {
+        let base = format!(
+            "{}/agents/enrollment-tokens",
+            self.manager_url.trim_end_matches('/')
+        );
+        let body = CreateEnrollmentTokenBody::from(params);
+        let resp = self
+            .with_retry(|token| {
+                let base = base.clone();
+                let body = body.clone();
+                async move { Ok(self.http.post(&base).bearer_auth(token).json(&body)) }
+            })
+            .await?;
+
+        if !resp.status().is_success() {
+            return Err(parse_wazuh_error(resp, "POST /agents/enrollment-tokens").await);
+        }
+
+        let parsed: CreateEnrollmentTokenResponse = resp.json().await.map_err(|e| {
+            AppError::UpstreamError(format!("POST /agents/enrollment-tokens parse failed: {e}"))
+        })?;
+        info!(
+            token_id = %parsed.data.id,
+            address = %parsed.data.address,
+            "Wazuh enrollment token minted"
+        );
+        Ok(parsed.data)
+    }
+
+    /// List enrollment tokens known to the manager (paginated).
+    #[tracing::instrument(skip(self))]
+    pub async fn list_enrollment_tokens(&self) -> AppResult<Vec<EnrollmentTokenItem>> {
+        let base = format!(
+            "{}/agents/enrollment-tokens",
+            self.manager_url.trim_end_matches('/')
+        );
+        let page_size: usize = 500;
+        let mut offset: usize = 0;
+        let mut all_tokens: Vec<EnrollmentTokenItem> = Vec::new();
+
+        loop {
+            let offset_str = offset.to_string();
+            let limit_str = page_size.to_string();
+            let resp = self
+                .with_retry(|token| {
+                    let base = base.clone();
+                    let offset_str = offset_str.clone();
+                    let limit_str = limit_str.clone();
+                    async move {
+                        Ok(self
+                            .http
+                            .get(&base)
+                            .query(&[
+                                ("offset", offset_str.as_str()),
+                                ("limit", limit_str.as_str()),
+                            ])
+                            .bearer_auth(token))
+                    }
+                })
+                .await?;
+
+            if !resp.status().is_success() {
+                return Err(parse_wazuh_error(resp, "GET /agents/enrollment-tokens").await);
+            }
+
+            let body: EnrollmentTokensResponse = resp.json().await.map_err(|e| {
+                AppError::UpstreamError(format!("GET /agents/enrollment-tokens parse failed: {e}"))
+            })?;
+
+            let count = body.data.affected_items.len();
+            all_tokens.extend(body.data.affected_items);
+            let total = body.data.total_affected_items;
+            if offset + count >= total || count == 0 {
+                break;
+            }
+            offset += count;
+        }
+
+        info!(
+            "Retrieved {} enrollment tokens from manager",
+            all_tokens.len()
+        );
+        Ok(all_tokens)
+    }
+
+    /// Revoke an enrollment token. Revoking an absent token (404) is treated
+    /// as success so retries and replacements are idempotent.
+    #[tracing::instrument(skip(self), fields(token_id = %token_id))]
+    pub async fn revoke_enrollment_token(&self, token_id: &str) -> AppResult<()> {
+        let base = format!(
+            "{}/agents/enrollment-tokens/{}",
+            self.manager_url.trim_end_matches('/'),
+            token_id
+        );
+        let resp = self
+            .with_retry(|token| {
+                let base = base.clone();
+                async move { Ok(self.http.delete(&base).bearer_auth(token)) }
+            })
+            .await?;
+
+        let status = resp.status();
+        if status.as_u16() == 404 {
+            info!(
+                token_id,
+                "Wazuh enrollment token not found; treating revoke as idempotent"
+            );
+            return Ok(());
+        }
+        if !status.is_success() {
+            return Err(parse_wazuh_error(resp, "DELETE /agents/enrollment-tokens/{id}").await);
+        }
+        info!(token_id, "Wazuh enrollment token revoked");
+        Ok(())
+    }
+
     pub fn get_http_client(&self) -> &Client {
         &self.http
     }
@@ -591,5 +857,167 @@ mod tests {
             .await
             .expect("list should succeed after retry");
         assert!(agents.is_empty());
+    }
+
+    #[tokio::test]
+    async fn create_enrollment_token_posts_body_and_parses_response() {
+        use super::CreateEnrollmentTokenParams;
+        use wiremock::matchers::{body_partial_json, header, method, path};
+
+        let server = MockServer::start().await;
+        auth_mock().mount(&server).await;
+        Mock::given(method("POST"))
+            .and(path("/agents/enrollment-tokens"))
+            .and(header("authorization", "Bearer wazuh-token"))
+            .and(body_partial_json(serde_json::json!({
+                "address": "manager.example.com",
+                "port": 1517,
+                "ttl": "600s",
+                "max_uses": 1,
+                "embed_ca": false
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {
+                    "token": "tok-text",
+                    "id": "AAECAwQFBgcICQoLDA0ODw",
+                    "address": "manager.example.com",
+                    "expires": "2026-09-09T05:12:40+00:00",
+                    "pin_hex": "6091dc"
+                },
+                "error": 0
+            })))
+            .mount(&server)
+            .await;
+
+        let c = client(&server.uri(), Some("user"), Some("pass"), None);
+        let created = c
+            .create_enrollment_token(CreateEnrollmentTokenParams {
+                address: "manager.example.com".to_string(),
+                port: Some(1517),
+                prefix: None,
+                ttl_secs: Some(600),
+                max_uses: Some(1),
+                description: Some("agent-1".to_string()),
+                embed_ca: Some(false),
+            })
+            .await
+            .expect("create should succeed");
+        assert_eq!(created.token, "tok-text");
+        assert_eq!(created.id, "AAECAwQFBgcICQoLDA0ODw");
+        assert_eq!(created.address, "manager.example.com");
+        assert_eq!(created.pin_hex.as_deref(), Some("6091dc"));
+    }
+
+    #[tokio::test]
+    async fn create_enrollment_token_parses_wazuh_api_error() {
+        use super::CreateEnrollmentTokenParams;
+        use crate::models::errors::AppError;
+
+        let server = MockServer::start().await;
+        auth_mock().mount(&server).await;
+        Mock::given(method("POST"))
+            .and(path("/agents/enrollment-tokens"))
+            .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
+                "error": 1768,
+                "title": "Bad Request",
+                "detail": "address 'bad.example' is not in the listener certificate"
+            })))
+            .mount(&server)
+            .await;
+
+        let c = client(&server.uri(), Some("user"), Some("pass"), None);
+        let err = c
+            .create_enrollment_token(CreateEnrollmentTokenParams {
+                address: "bad.example".to_string(),
+                ..Default::default()
+            })
+            .await
+            .expect_err("create should fail");
+        match err {
+            AppError::WazuhApi {
+                status,
+                code,
+                detail,
+            } => {
+                assert_eq!(status, 400);
+                assert_eq!(code, Some(1768));
+                assert!(detail.contains("listener certificate"));
+            }
+            other => panic!("unexpected error: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn list_enrollment_tokens_handles_pagination() {
+        let server = MockServer::start().await;
+        auth_mock().mount(&server).await;
+        Mock::given(method("GET"))
+            .and(path("/agents/enrollment-tokens"))
+            .and(wiremock::matchers::query_param("offset", "0"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {
+                    "affected_items": [{"id": "tok1", "address": "a", "revoked": false}],
+                    "total_affected_items": 2
+                }
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/agents/enrollment-tokens"))
+            .and(wiremock::matchers::query_param("offset", "1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {
+                    "affected_items": [{"id": "tok2", "address": "a", "revoked": true}],
+                    "total_affected_items": 2
+                }
+            })))
+            .mount(&server)
+            .await;
+
+        let c = client(&server.uri(), Some("user"), Some("pass"), None);
+        let tokens = c
+            .list_enrollment_tokens()
+            .await
+            .expect("list should succeed");
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(tokens[0].id, "tok1");
+        assert!(tokens[1].revoked);
+    }
+
+    #[tokio::test]
+    async fn revoke_enrollment_token_succeeds() {
+        let server = MockServer::start().await;
+        auth_mock().mount(&server).await;
+        Mock::given(method("DELETE"))
+            .and(path("/agents/enrollment-tokens/tok-1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {"affected_items": ["tok-1"], "total_affected_items": 1}
+            })))
+            .mount(&server)
+            .await;
+
+        let c = client(&server.uri(), Some("user"), Some("pass"), None);
+        c.revoke_enrollment_token("tok-1")
+            .await
+            .expect("revoke should succeed");
+    }
+
+    #[tokio::test]
+    async fn revoke_enrollment_token_treats_404_as_idempotent() {
+        let server = MockServer::start().await;
+        auth_mock().mount(&server).await;
+        Mock::given(method("DELETE"))
+            .and(path("/agents/enrollment-tokens/missing"))
+            .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
+                "title": "Resource Not Found",
+                "detail": "Token not found"
+            })))
+            .mount(&server)
+            .await;
+
+        let c = client(&server.uri(), Some("user"), Some("pass"), None);
+        c.revoke_enrollment_token("missing")
+            .await
+            .expect("404 should be treated as already revoked");
     }
 }
