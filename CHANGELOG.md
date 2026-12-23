@@ -4,7 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[dac3cf3](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/dac3cf313da3389c8ba4f6e7f5589f821187abef)...[241416d](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/241416de484a00bcd7cc60e5af0c111510d6f331)
+[dac3cf3](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/dac3cf313da3389c8ba4f6e7f5589f821187abef)...[4af10c0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/4af10c0daad357758d44c97a04710487b367aeb0)
+
+### Bug Fixes
+
+- Clear secret-scan false positive and refresh advisory-affected deps ([`4af10c0`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/4af10c0daad357758d44c97a04710487b367aeb0))
+
+### Documentation
+
+- Update CHANGELOG.md and checksums [skip ci] ([`4cacd7c`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/4cacd7cfcb66016907eb27739153ce22c825194b))
 
 ### Features
 
