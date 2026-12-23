@@ -267,6 +267,7 @@ mod tests {
             .await
             .expect("temp dir should be created");
 
+        let id = "AbC_123-xyz0123456789A".to_string();
         let entries = vec![
             LedgerEntry {
                 subject: "user-a".to_string(),
@@ -285,7 +286,7 @@ mod tests {
             },
             LedgerEntry {
                 subject: "user-b".to_string(),
-                serial_hex: "token:Tok_ABC-123456789012".to_string(),
+                serial_hex: format!("token:{id}"),
                 issued_at_unix: 222,
                 not_after_unix: 0,
                 revoked: true,
@@ -295,7 +296,7 @@ mod tests {
                 realm: None,
                 wazuh_agent_name: None,
                 entry_type: "enrollment_token".to_string(),
-                token_id: Some("Tok_ABC-123456789012".to_string()),
+                token_id: Some(id),
                 token_expires_at_unix: Some(900),
             },
         ];
