@@ -18,6 +18,22 @@ pub(super) enum Command {
         revoked_at_unix: u64,
         respond_to: tokio::sync::oneshot::Sender<AppResult<()>>,
     },
+    RecordTokenIssued {
+        subject: String,
+        token_id: String,
+        issued_at_unix: u64,
+        token_expires_at_unix: Option<u64>,
+        issuer: Option<String>,
+        realm: Option<String>,
+        wazuh_agent_name: Option<String>,
+        respond_to: tokio::sync::oneshot::Sender<AppResult<()>>,
+    },
+    MarkTokenRevoked {
+        token_id: String,
+        reason: Option<String>,
+        revoked_at_unix: u64,
+        respond_to: tokio::sync::oneshot::Sender<AppResult<()>>,
+    },
     CheckAndRevokeActive {
         subject: String,
         overwrite: bool,

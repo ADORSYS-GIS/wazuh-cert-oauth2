@@ -499,6 +499,7 @@ mod tests {
             triggered_at_unix: 1700000000,
             agent_id: None,
             delete_after_unix: None,
+            token_ids: Vec::new(),
         };
         let outcome = state
             .run_eviction_from_state(req)

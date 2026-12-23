@@ -27,10 +27,19 @@ impl Claims {
             .or_else(|| self.preferred_username.clone())
     }
 
-    pub fn is_admin(&self) -> bool {
+    /// Returns `true` when the token carries at least one of the configured
+    /// realm roles.
+    pub fn has_any_role(&self, roles: &[String]) -> bool {
+        if roles.is_empty() {
+            return false;
+        }
         self.realm_access
             .as_ref()
-            .map(|ra| ra.roles.iter().any(|r| r == "wazuh_admin"))
+            .map(|ra| {
+                ra.roles
+                    .iter()
+                    .any(|r| roles.iter().any(|allowed| allowed == r))
+            })
             .unwrap_or(false)
     }
 }
@@ -74,29 +83,40 @@ mod tests {
     }
 
     #[test]
-    fn is_admin_returns_true_when_wazuh_admin_role_present() {
+    fn has_any_role_returns_true_when_configured_role_present() {
         use super::RealmAccess;
         let mut claims = base_claims();
         claims.realm_access = Some(RealmAccess {
             roles: vec!["some_role".to_string(), "wazuh_admin".to_string()],
         });
-        assert!(claims.is_admin());
+        assert!(claims.has_any_role(&["wazuh_admin".to_string()]));
+        assert!(claims.has_any_role(&["other".to_string(), "wazuh_admin".to_string()]));
     }
 
     #[test]
-    fn is_admin_returns_false_when_role_absent() {
+    fn has_any_role_returns_false_when_role_absent() {
         use super::RealmAccess;
         let mut claims = base_claims();
         claims.realm_access = Some(RealmAccess {
             roles: vec!["other_role".to_string()],
         });
-        assert!(!claims.is_admin());
+        assert!(!claims.has_any_role(&["wazuh_admin".to_string()]));
     }
 
     #[test]
-    fn is_admin_returns_false_when_realm_access_missing() {
+    fn has_any_role_returns_false_when_realm_access_missing() {
         let claims = base_claims();
-        assert!(!claims.is_admin());
+        assert!(!claims.has_any_role(&["wazuh_admin".to_string()]));
+    }
+
+    #[test]
+    fn has_any_role_returns_false_for_empty_role_list() {
+        use super::RealmAccess;
+        let mut claims = base_claims();
+        claims.realm_access = Some(RealmAccess {
+            roles: vec!["wazuh_admin".to_string()],
+        });
+        assert!(!claims.has_any_role(&[]));
     }
 
     #[test]
@@ -114,7 +134,7 @@ mod tests {
         assert_eq!(claims.iss, "https://issuer.example/realms/main");
         assert_eq!(claims.exp, 1700000000);
         assert_eq!(claims.get_name().as_deref(), Some("Alice"));
-        assert!(claims.is_admin());
+        assert!(claims.has_any_role(&["wazuh_admin".to_string()]));
     }
 
     #[test]
@@ -124,7 +144,7 @@ mod tests {
         assert_eq!(claims.name, None);
         assert_eq!(claims.preferred_username, None);
         assert!(claims.realm_access.is_none());
-        assert!(!claims.is_admin());
+        assert!(!claims.has_any_role(&["wazuh_admin".to_string()]));
     }
 
     #[test]

@@ -120,6 +120,9 @@ pub async fn run_migration(opt: MigrateOpt) -> AppResult<()> {
                 .wazuh_agent_name
                 .clone()
                 .or_else(|| result.as_ref().map(|m| m.agent_name.clone())),
+            entry_type: entry.entry_type.clone(),
+            token_id: entry.token_id.clone(),
+            token_expires_at_unix: entry.token_expires_at_unix,
         });
 
         match &result {
@@ -271,6 +274,9 @@ mod tests {
             issuer: None,
             realm: None,
             wazuh_agent_name: None,
+            entry_type: wazuh_cert_oauth2_model::models::ledger_entry::ENTRY_TYPE_CERT.to_string(),
+            token_id: None,
+            token_expires_at_unix: None,
         }
     }
 

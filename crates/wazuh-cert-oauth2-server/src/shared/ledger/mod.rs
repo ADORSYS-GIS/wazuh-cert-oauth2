@@ -37,6 +37,31 @@ pub trait LedgerStore: Send + Sync {
         revoked_at_unix: u64,
     ) -> AppResult<()>;
 
+    /// Record a newly minted Wazuh 5 enrollment token in the ledger.
+    ///
+    /// Token entries are keyed by the case-sensitive `token_id` and remain
+    /// active until explicitly revoked/replaced, regardless of the short
+    /// enrollment token TTL.
+    #[allow(clippy::too_many_arguments)]
+    async fn record_token_issued(
+        &self,
+        subject: String,
+        token_id: String,
+        issued_at_unix: u64,
+        token_expires_at_unix: Option<u64>,
+        issuer: Option<String>,
+        realm: Option<String>,
+        wazuh_agent_name: Option<String>,
+    ) -> AppResult<()>;
+
+    /// Mark an enrollment token revoked by its case-sensitive `token_id`.
+    async fn mark_token_revoked(
+        &self,
+        token_id: String,
+        reason: Option<String>,
+        revoked_at_unix: u64,
+    ) -> AppResult<()>;
+
     /// Revoke all active certs for a subject (auto-rotate).
     ///
     /// Returns `None` when the subject has no active cert, `Some(names)` when
@@ -112,6 +137,44 @@ impl Ledger {
     }
 
     #[tracing::instrument(skip(self))]
+    pub async fn record_token_issued(
+        &self,
+        subject: String,
+        token_id: String,
+        token_expires_at_unix: Option<u64>,
+        issuer: Option<String>,
+        realm: Option<String>,
+        wazuh_agent_name: Option<String>,
+    ) -> AppResult<()> {
+        self.store
+            .record_token_issued(
+                subject,
+                token_id,
+                wazuh_cert_oauth2_model::models::now_unix(),
+                token_expires_at_unix,
+                issuer,
+                realm,
+                wazuh_agent_name,
+            )
+            .await
+    }
+
+    #[tracing::instrument(skip(self))]
+    pub async fn mark_token_revoked(
+        &self,
+        token_id: String,
+        reason: Option<String>,
+    ) -> AppResult<()> {
+        self.store
+            .mark_token_revoked(
+                token_id,
+                reason,
+                wazuh_cert_oauth2_model::models::now_unix(),
+            )
+            .await
+    }
+
+    #[tracing::instrument(skip(self))]
     pub async fn find_by_subject(&self, subject: &str) -> AppResult<Vec<LedgerEntry>> {
         self.store.find_by_subject(subject).await
     }
@@ -155,6 +218,7 @@ impl Ledger {
             .find_revoked()
             .await?
             .into_iter()
+            .filter(|e| e.is_cert())
             .map(|e| crate::shared::crl::RevocationEntry {
                 serial_hex: e.serial_hex,
                 reason: e.reason,
@@ -411,6 +475,66 @@ mod tests {
             "only the non-expired cert should be considered active"
         );
         assert_eq!(active[0].serial_hex, "ACTIVE01");
+
+        let _ = fs::remove_dir_all(parent).await;
+    }
+
+    #[tokio::test]
+    async fn token_entries_are_active_until_revoked_and_excluded_from_crl() {
+        let path = unique_ledger_path();
+        let parent = path.parent().expect("path should have parent");
+
+        let ledger = csv_ledger(path.clone()).await;
+        ledger
+            .record_token_issued(
+                "subject-token".to_string(),
+                "AbC_123-xyz0123456789A".to_string(),
+                Some(123),
+                Some("https://issuer/realms/dev".to_string()),
+                Some("dev".to_string()),
+                Some("agent-1".to_string()),
+            )
+            .await
+            .expect("record_token_issued should succeed");
+
+        let entries = ledger
+            .find_by_subject("subject-token")
+            .await
+            .expect("find_by_subject should succeed");
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].is_enrollment_token());
+        assert_eq!(
+            entries[0].token_id.as_deref(),
+            Some("AbC_123-xyz0123456789A")
+        );
+        assert!(!entries[0].revoked);
+
+        let active = ledger.find_active().await.expect("find_active");
+        assert_eq!(active.len(), 1);
+
+        ledger
+            .mark_token_revoked(
+                "AbC_123-xyz0123456789A".to_string(),
+                Some("replaced".to_string()),
+            )
+            .await
+            .expect("mark_token_revoked should succeed");
+
+        let entries = ledger
+            .find_by_subject("subject-token")
+            .await
+            .expect("find_by_subject should succeed");
+        assert!(entries[0].revoked);
+        assert_eq!(entries[0].reason.as_deref(), Some("replaced"));
+
+        let revocations = ledger
+            .revoked_as_revocations()
+            .await
+            .expect("revoked_as_revocations should succeed");
+        assert!(
+            revocations.is_empty(),
+            "token entries must not be written into the X.509 CRL"
+        );
 
         let _ = fs::remove_dir_all(parent).await;
     }

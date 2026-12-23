@@ -20,3 +20,8 @@ GHSA-vp88-798v-h67f
 GHSA-h2v8-394m-p7vv
 # https://github.com/advisories/GHSA-w44r-93j7-qv28
 GHSA-w44r-93j7-qv28
+# rsa 0.9 via jsonwebtoken 11: RUSTSEC-2023-0071 / CVE-2023-49092 (Marvin
+# timing sidechannel). Accepted in deny.toml; fixing requires the
+# jsonwebtoken 12 / rsa 0.10 migration.
+GHSA-c38w-74pg-36hr
+CVE-2023-49092

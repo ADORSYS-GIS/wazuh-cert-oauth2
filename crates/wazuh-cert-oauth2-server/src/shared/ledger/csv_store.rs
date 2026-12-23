@@ -85,6 +85,59 @@ impl LedgerStore for CsvLedgerStore {
     }
 
     #[tracing::instrument(skip(self))]
+    #[allow(clippy::too_many_arguments)]
+    async fn record_token_issued(
+        &self,
+        subject: String,
+        token_id: String,
+        issued_at_unix: u64,
+        token_expires_at_unix: Option<u64>,
+        issuer: Option<String>,
+        realm: Option<String>,
+        wazuh_agent_name: Option<String>,
+    ) -> AppResult<()> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(worker::Command::RecordTokenIssued {
+                subject,
+                token_id,
+                issued_at_unix,
+                token_expires_at_unix,
+                issuer,
+                realm,
+                wazuh_agent_name,
+                respond_to: tx,
+            })
+            .await
+            .map_err(|e| AppError::UpstreamError(format!("ledger writer dropped: {}", e)))?;
+        rx.await
+            .map_err(|e| AppError::UpstreamError(format!("ledger writer closed: {}", e)))??;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn mark_token_revoked(
+        &self,
+        token_id: String,
+        reason: Option<String>,
+        revoked_at_unix: u64,
+    ) -> AppResult<()> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(worker::Command::MarkTokenRevoked {
+                token_id,
+                reason,
+                revoked_at_unix,
+                respond_to: tx,
+            })
+            .await
+            .map_err(|e| AppError::UpstreamError(format!("ledger writer dropped: {}", e)))?;
+        rx.await
+            .map_err(|e| AppError::UpstreamError(format!("ledger writer closed: {}", e)))??;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip(self))]
     async fn check_and_revoke_active(
         &self,
         subject: String,

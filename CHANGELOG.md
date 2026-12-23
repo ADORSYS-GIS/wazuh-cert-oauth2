@@ -4,15 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
-[e071d59](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/e071d59242f15a2c156273a19f68b76d4fe0d528)...[f0ae0cf](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635)
+[dac3cf3](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/dac3cf313da3389c8ba4f6e7f5589f821187abef)...[4af10c0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/4af10c0daad357758d44c97a04710487b367aeb0)
 
-### Miscellaneous Tasks
+### Bug Fixes
 
-- Default WOPS_VERSION to 0.5.1 ([`f0ae0cf`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635))
+- Clear secret-scan false positive and refresh advisory-affected deps ([`4af10c0`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/4af10c0daad357758d44c97a04710487b367aeb0))
 
-## 0.5.1 - 2026-12-03
+### Documentation
 
-[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[e071d59](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/e071d59242f15a2c156273a19f68b76d4fe0d528)
+- Update CHANGELOG.md and checksums [skip ci] ([`4cacd7c`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/4cacd7cfcb66016907eb27739153ce22c825194b))
+
+### Features
+
+- Add Wazuh 5 enrollment-token support ([`241416d`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/241416de484a00bcd7cc60e5af0c111510d6f331))
+
+## 0.5.1 - 2026-12-04
+
+[01b1be0](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/01b1be02421ac014dbd6f7b79796504ab1deac80)...[dac3cf3](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/dac3cf313da3389c8ba4f6e7f5589f821187abef)
 
 ### Bug Fixes
 
@@ -88,6 +96,7 @@ All notable changes to this project will be documented in this file.
 - Update CHANGELOG.md and checksums [skip ci] ([`42a5ff1`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/42a5ff15673cb2c5e3dad2632570cae0f5747a91))
 - Update CHANGELOG.md and checksums [skip ci] ([`d6db669`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/d6db6699c919c138558f3c1723063c05087aa405))
 - Update CHANGELOG.md and checksums [skip ci] ([`3229eba`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/3229eba24411119cfeb0c4a5f84350c39a4c1028))
+- Update CHANGELOG.md and checksums [skip ci] ([`60f4c5b`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/60f4c5bc71f1f876b4a49bbb2bbe5e6a41b36f18))
 
 ### Features
 
@@ -112,6 +121,7 @@ All notable changes to this project will be documented in this file.
 - Allow third-party linker warnings in windows job ([`7d9c6e2`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/7d9c6e2f7f9e3e39d0a6ec21c36c3a48c8b36537))
 - Accept RUSTSEC-2026-0543 (chrono unmaintained) ([`5f97109`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/5f97109c4ce8069fedad2f639c297eeb0cfcc9b5))
 - Tolerate Homebrew post-install failures for openssl@3 ([`5537164`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/553716468d10b59682a04620135c1aeb61adc1f4))
+- Default WOPS_VERSION to 0.5.1 ([`f0ae0cf`](https://github.com/ADORSYS-GIS/wazuh-cert-oauth2/commit/f0ae0cfc46ec3fe81c239ffda6a5aa707ef61635))
 
 ### Testing
 

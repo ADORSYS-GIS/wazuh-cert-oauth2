@@ -57,7 +57,17 @@ pub async fn run_migration(opt: MigrateV2Opt) -> AppResult<()> {
     let mut stubs = 0usize;
 
     for entry in &entries {
-        let serial = entry.serial_hex.to_uppercase();
+        let serial = if entry.is_cert() {
+            entry.serial_hex.to_uppercase()
+        } else if entry.serial_hex.is_empty() {
+            entry
+                .token_id
+                .as_ref()
+                .map(|id| format!("token:{id}"))
+                .unwrap_or_default()
+        } else {
+            entry.serial_hex.clone()
+        };
         let event_type = if entry.revoked {
             if entry.subject.is_empty() {
                 stubs += 1;
@@ -72,10 +82,11 @@ pub async fn run_migration(opt: MigrateV2Opt) -> AppResult<()> {
         };
 
         sqlx::query(
-            "INSERT INTO ledger_event (event_type, subject, serial_hex, issued_at_unix, not_after_unix, revoked_at_unix, reason, issuer, realm, wazuh_agent_name)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            "INSERT INTO ledger_event (event_type, entry_type, subject, serial_hex, issued_at_unix, not_after_unix, revoked_at_unix, reason, issuer, realm, wazuh_agent_name, token_id, token_expires_at_unix)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         )
         .bind(event_type)
+        .bind(&entry.entry_type)
         .bind(&entry.subject)
         .bind(&serial)
         .bind(entry.issued_at_unix as i64)
@@ -85,13 +96,15 @@ pub async fn run_migration(opt: MigrateV2Opt) -> AppResult<()> {
         .bind(&entry.issuer)
         .bind(&entry.realm)
         .bind(&entry.wazuh_agent_name)
+        .bind(&entry.token_id)
+        .bind(entry.token_expires_at_unix.map(|v| v as i64))
         .execute(&mut *tx)
         .await
         .map_err(|e| AppError::UpstreamError(format!("failed to insert ledger_event: {}", e)))?;
 
         sqlx::query(
-            "INSERT INTO ledger_entry (serial_hex, subject, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            "INSERT INTO ledger_entry (serial_hex, subject, issued_at_unix, not_after_unix, revoked, revoked_at_unix, reason, issuer, realm, wazuh_agent_name, entry_type, token_id, token_expires_at_unix)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
              ON CONFLICT (serial_hex) DO UPDATE SET
                subject = EXCLUDED.subject,
                issued_at_unix = EXCLUDED.issued_at_unix,
@@ -102,6 +115,9 @@ pub async fn run_migration(opt: MigrateV2Opt) -> AppResult<()> {
                issuer = EXCLUDED.issuer,
                realm = EXCLUDED.realm,
                wazuh_agent_name = EXCLUDED.wazuh_agent_name,
+               entry_type = EXCLUDED.entry_type,
+               token_id = EXCLUDED.token_id,
+               token_expires_at_unix = EXCLUDED.token_expires_at_unix,
                updated_at = now()",
         )
         .bind(&serial)
@@ -114,6 +130,9 @@ pub async fn run_migration(opt: MigrateV2Opt) -> AppResult<()> {
         .bind(&entry.issuer)
         .bind(&entry.realm)
         .bind(&entry.wazuh_agent_name)
+        .bind(&entry.entry_type)
+        .bind(&entry.token_id)
+        .bind(entry.token_expires_at_unix.map(|v| v as i64))
         .execute(&mut *tx)
         .await
         .map_err(|e| AppError::UpstreamError(format!("failed to insert ledger_entry: {}", e)))?;

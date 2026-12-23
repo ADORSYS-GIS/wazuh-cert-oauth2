@@ -2,6 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod claims;
 pub mod document;
+pub mod enrollment_token;
 pub mod errors;
 pub mod ledger_entry;
 pub mod revoke_request;

@@ -277,6 +277,7 @@ mod tests {
                         triggered_at_unix: 100,
                         agent_id: None,
                         delete_after_unix: None,
+                        token_ids: Vec::new(),
                     },
                 },
                 100,

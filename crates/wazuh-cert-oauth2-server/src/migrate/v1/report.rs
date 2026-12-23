@@ -148,6 +148,9 @@ mod tests {
             issuer: None,
             realm: None,
             wazuh_agent_name: None,
+            entry_type: wazuh_cert_oauth2_model::models::ledger_entry::ENTRY_TYPE_CERT.to_string(),
+            token_id: None,
+            token_expires_at_unix: None,
         }
     }
 

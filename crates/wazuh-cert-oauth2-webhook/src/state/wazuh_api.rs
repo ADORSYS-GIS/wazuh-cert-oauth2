@@ -55,14 +55,37 @@ impl WazuhApiClient {
     /// items to be processed in the meantime.
     #[tracing::instrument(skip(self, req), fields(agent_name = %req.wazuh_agent_name.as_deref().unwrap_or(""), subject = %req.subject))]
     pub async fn run_eviction(&self, req: &EvictRequest) -> AppResult<EvictionOutcome> {
+        // Step 0: revoke enrollment tokens immediately (before any grace
+        // period) so revoked tokens cannot enroll new agents. Idempotent on
+        // retries (404 is treated as already revoked).
+        for token_id in &req.token_ids {
+            self.client.revoke_enrollment_token(token_id).await?;
+            info!(
+                subject = %req.subject,
+                token_id,
+                "Enrollment token revoked during eviction"
+            );
+        }
+
         let is_auto_rotate = req.reason.to_ascii_lowercase().starts_with("auto-rotate");
 
-        // Step 1: resolve agent (skip if already resolved from a previous cycle)
+        // Step 1: resolve agent (skip if already resolved from a previous cycle).
+        // Token-only requests (agent not enrolled yet) are complete after step 0.
+        let agent_name = match req.wazuh_agent_name.as_deref() {
+            Some(name) => name,
+            None => {
+                info!(
+                    subject = %req.subject,
+                    "No Wazuh agent name on eviction request; token revocation complete"
+                );
+                return Ok(EvictionOutcome::Done);
+            }
+        };
         let agent_id = match &req.agent_id {
             Some(id) => id.clone(),
             None => match self
                 .client
-                .find_agent(req.wazuh_agent_name.as_deref(), &req.subject)
+                .find_agent(Some(agent_name), &req.subject)
                 .await?
             {
                 Some(a) => a.id,
@@ -95,6 +118,8 @@ impl WazuhApiClient {
             let mut updated = req.clone();
             updated.agent_id = Some(agent_id);
             updated.delete_after_unix = Some(delete_after);
+            // Tokens were already revoked above; avoid re-calling on the due cycle.
+            updated.token_ids.clear();
             return Ok(EvictionOutcome::Pending(updated));
         }
 
@@ -114,5 +139,52 @@ impl WazuhApiClient {
             "Eviction complete"
         );
         Ok(EvictionOutcome::Done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EvictionOutcome, WazuhApiClient};
+    use crate::state::spool::EvictRequest;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn revokes_tokens_even_when_no_agent_name_is_present() {
+        let server = MockServer::start().await;
+        Mock::given(method("DELETE"))
+            .and(path("/agents/enrollment-tokens/tok-1"))
+            .and(header("authorization", "Bearer static"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "data": {"affected_items": ["tok-1"], "total_affected_items": 1}
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let client = WazuhApiClient::new(
+            server.uri(),
+            None,
+            None,
+            Some("static".to_string()),
+            30,
+            false,
+            None,
+        );
+        let req = EvictRequest {
+            subject: "user-1".to_string(),
+            wazuh_agent_name: None,
+            reason: "Keycloak event".to_string(),
+            triggered_at_unix: 1,
+            agent_id: None,
+            delete_after_unix: None,
+            token_ids: vec!["tok-1".to_string()],
+        };
+
+        let outcome = client
+            .run_eviction(&req)
+            .await
+            .expect("eviction should succeed");
+        assert!(matches!(outcome, EvictionOutcome::Done));
     }
 }

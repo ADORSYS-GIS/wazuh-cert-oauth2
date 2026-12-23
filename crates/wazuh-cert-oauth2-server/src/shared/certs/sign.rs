@@ -6,6 +6,7 @@ use wazuh_cert_oauth2_model::models::signed_cert_response::SignedCertResponse;
 
 use crate::handlers::middle::JwtToken;
 use crate::models::ca_config::CaProvider;
+use crate::models::enrollment_config::MultiAgentPolicy;
 use crate::shared::crl::CrlState;
 use crate::shared::ledger::Ledger;
 use crate::shared::webhook_notifier::WebhookNotifier;
@@ -17,7 +18,7 @@ use super::{
     set_validity_1y, sign_builder,
 };
 
-fn extract_realm_from_issuer(iss: &str) -> Option<String> {
+pub(crate) fn extract_realm_from_issuer(iss: &str) -> Option<String> {
     if let Ok(url) = url::Url::parse(iss)
         && let Some(segments) = url.path_segments()
     {
@@ -43,6 +44,7 @@ pub async fn sign_csr(
     ledger: &Ledger,
     crl: &CrlState,
     webhook: Option<&WebhookNotifier>,
+    policy: &MultiAgentPolicy,
 ) -> AppResult<SignedCertResponse> {
     // Validate wazuh_agent_name if provided — it is client-supplied and later
     // interpolated into Wazuh API URLs during eviction. Reject characters that
@@ -61,10 +63,10 @@ pub async fn sign_csr(
         return Err(AppError::CsrVerificationFailed);
     }
 
-    let is_admin = claims.is_admin();
+    let is_multi_agent = policy.allows_multiple_agents(&claims);
 
-    if is_admin {
-        info!(sub = %claims.sub, "admin user; skipping single-cert policy");
+    if is_multi_agent {
+        info!(sub = %claims.sub, "multi-agent role; skipping single-cert policy");
     } else {
         let old_agent_names = ledger
             .check_and_revoke_active(claims.sub.clone(), dto.overwrite == Some(true))
@@ -141,7 +143,7 @@ fn sign_csr_with_ca(
 /// hyphens, underscores, dots, and spaces — covering typical agent naming
 /// conventions. This is defense-in-depth alongside reqwest's `.query()`
 /// URL-encoding.
-fn validate_agent_name(name: &str) -> AppResult<()> {
+pub(crate) fn validate_agent_name(name: &str) -> AppResult<()> {
     if name.is_empty() {
         return Err(AppError::ValidationError(
             "wazuh_agent_name must not be empty".into(),
